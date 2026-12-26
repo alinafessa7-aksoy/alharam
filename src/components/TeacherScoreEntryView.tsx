@@ -140,6 +140,18 @@ export function TeacherScoreEntryView({
     return { filledCells, totalCells };
   }, [students, assignedSubjects, scoresMap, term]);
 
+  const lastSyncedLabel = useMemo(() => {
+    if (!lastSyncedAt) return null;
+    try {
+      return new Intl.DateTimeFormat('ar-EG', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(lastSyncedAt));
+    } catch {
+      return null;
+    }
+  }, [lastSyncedAt]);
+
   if (!schoolClass) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
@@ -357,18 +369,6 @@ export function TeacherScoreEntryView({
       setSyncing(false);
     }
   }
-
-  const lastSyncedLabel = useMemo(() => {
-    if (!lastSyncedAt) return null;
-    try {
-      return new Intl.DateTimeFormat('ar-EG', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date(lastSyncedAt));
-    } catch {
-      return null;
-    }
-  }, [lastSyncedAt]);
 
   return (
     <form onSubmit={handleSaveAll} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
