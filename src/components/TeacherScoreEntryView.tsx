@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, CheckCircle2, Lock, RefreshCw, RotateCcw, Save, Search } from 'lucide-react';
-import { flushPendingWritesToServer, getReadableFirestoreMessage } from '../lib/firebase';
+import { getReadableFirestoreMessage, verifyCloudSync } from '../lib/firebase';
 import {
   normalizeArabicText,
   subjectMaxForTerm,
@@ -348,8 +348,8 @@ export function TeacherScoreEntryView({
         savedLocallyOnly = result.queuedOffline;
       }
 
-      const synced = await flushPendingWritesToServer(15_000, true);
-      if (synced) {
+      const syncResult = await verifyCloudSync(15_000);
+      if (syncResult.ok) {
         showConfirmedBadge();
         onToast(
           'success',
@@ -358,17 +358,12 @@ export function TeacherScoreEntryView({
             : 'اكتملت المزامنة وتم التأكد من حفظ جميع الدرجات على السحابة.',
         );
       } else {
-        const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
-        onToast(
-          'info',
-          offlineNow
-            ? savedLocallyOnly || savedCount > 0
-              ? 'تم حفظ التعديلات محلياً، والجهاز غير متصل بالإنترنت حالياً — أعد الضغط على «مزامنة» بعد عودة الشبكة.'
-              : 'الجهاز غير متصل بالإنترنت حالياً — أعد الضغط على «مزامنة» بعد عودة الشبكة.'
-            : savedLocallyOnly || savedCount > 0
-              ? 'تم حفظ التعديلات محلياً، وتعذر تأكيد رفعها للخادم الآن — أعد الضغط على «مزامنة» بعد لحظات.'
-              : 'تعذر التأكد من اكتمال المزامنة مع الخادم حالياً — تحقق من اتصال الإنترنت ثم أعد المحاولة.',
-        );
+        const kind = syncResult.code === 'auth' || syncResult.code === 'permission' ? 'error' : 'info';
+        const fallbackMsg =
+          savedLocallyOnly || savedCount > 0
+            ? 'تم حفظ التعديلات محلياً، وتعذر تأكيد رفعها للخادم الآن — أعد الضغط على «مزامنة» بعد لحظات.'
+            : 'تعذر التأكد من اكتمال المزامنة مع الخادم حالياً — تحقق من اتصال الإنترنت ثم أعد المحاولة.';
+        onToast(kind, syncResult.message || fallbackMsg);
       }
     } catch (err) {
       onToast('error', getReadableFirestoreMessage(err, 'تعذر إتمام عملية المزامنة.'));
