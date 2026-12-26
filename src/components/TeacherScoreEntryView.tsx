@@ -253,6 +253,7 @@ export function TeacherScoreEntryView({
 
   async function persistUpdates(
     updates: Array<{ studentId: string; subjectValues: Record<string, number | null> }>,
+    waitTimeoutMs = 4500,
   ): Promise<{ queuedOffline: boolean }> {
     if (!schoolClass) return { queuedOffline: false };
     const allowedIds = assignedSubjects.map((s) => s.id);
@@ -263,6 +264,7 @@ export function TeacherScoreEntryView({
       allowedIds,
       staff,
       scoresMap,
+      waitTimeoutMs,
     );
     setDirtyCells(new Set());
     const subjNames = assignedSubjects.map((s) => s.name).join('، ');
@@ -341,12 +343,12 @@ export function TeacherScoreEntryView({
 
     try {
       if (updates.length > 0) {
-        const result = await persistUpdates(updates);
+        const result = await persistUpdates(updates, 12_000);
         savedCount = updates.length;
         savedLocallyOnly = result.queuedOffline;
       }
 
-      const synced = await flushPendingWritesToServer(15_000);
+      const synced = await flushPendingWritesToServer(15_000, true);
       if (synced) {
         showConfirmedBadge();
         onToast(
@@ -356,11 +358,16 @@ export function TeacherScoreEntryView({
             : 'اكتملت المزامنة وتم التأكد من حفظ جميع الدرجات على السحابة.',
         );
       } else {
+        const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
         onToast(
           'info',
-          savedLocallyOnly || savedCount > 0
-            ? 'تم حفظ التعديلات محلياً، وتعذر تأكيد رفعها الآن — تحقق من الاتصال وأعد الضغط على «مزامنة».'
-            : 'تعذر التأكد من اكتمال المزامنة حالياً — تحقق من اتصال الإنترنت ثم أعد المحاولة.',
+          offlineNow
+            ? savedLocallyOnly || savedCount > 0
+              ? 'تم حفظ التعديلات محلياً، والجهاز غير متصل بالإنترنت حالياً — أعد الضغط على «مزامنة» بعد عودة الشبكة.'
+              : 'الجهاز غير متصل بالإنترنت حالياً — أعد الضغط على «مزامنة» بعد عودة الشبكة.'
+            : savedLocallyOnly || savedCount > 0
+              ? 'تم حفظ التعديلات محلياً، وتعذر تأكيد رفعها للخادم الآن — أعد الضغط على «مزامنة» بعد لحظات.'
+              : 'تعذر التأكد من اكتمال المزامنة مع الخادم حالياً — تحقق من اتصال الإنترنت ثم أعد المحاولة.',
         );
       }
     } catch (err) {

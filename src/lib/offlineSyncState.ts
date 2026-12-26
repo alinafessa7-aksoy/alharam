@@ -146,12 +146,12 @@ export function setServerPendingWrites(hasPending: boolean): void {
   emit();
 }
 
-export function markAllSynced(): void {
+export function markAllSynced(forceUpdateTimestamp = false): void {
   const hadPending = state.pendingCount > 0 || state.hasServerPendingWrites || state.status === 'syncing';
   state.pendingCount = 0;
   state.hasServerPendingWrites = false;
   writeStoredNumber(STORAGE_PENDING_KEY, 0);
-  if (hadPending) {
+  if (hadPending || forceUpdateTimestamp) {
     const now = Date.now();
     state.lastSyncedAt = now;
     writeStoredNumber(STORAGE_LAST_SYNC_KEY, now);

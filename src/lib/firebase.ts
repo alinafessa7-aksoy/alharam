@@ -101,13 +101,13 @@ export function schedulePendingSyncRetry(): void {
 }
 
 export function isDeviceOffline(): boolean {
-  return (
-    networkDisabledByOfflineEvent ||
-    (typeof navigator !== 'undefined' && navigator.onLine === false)
-  );
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-export async function syncFirestoreNetworkState(online: boolean): Promise<void> {
+export async function syncFirestoreNetworkState(
+  online: boolean,
+  forceEnable = false,
+): Promise<void> {
   setOnlineStatus(online);
   try {
     if (!online) {
@@ -117,7 +117,7 @@ export async function syncFirestoreNetworkState(online: boolean): Promise<void> 
     } else {
       const wasDisabled = networkDisabledByOfflineEvent;
       networkDisabledByOfflineEvent = false;
-      if (wasDisabled) {
+      if (wasDisabled || forceEnable) {
         await enableNetwork(db);
       }
     }
@@ -126,17 +126,42 @@ export async function syncFirestoreNetworkState(online: boolean): Promise<void> 
   }
 }
 
+async function probeServerReachable(timeoutMs = 8_000): Promise<boolean> {
+  try {
+    await Promise.race([
+      getDocFromServer(doc(db, 'schoolSettings', 'main')),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('probe-timeout')), timeoutMs),
+      ),
+    ]);
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err || '');
+    // permission-denied or not-found means the Firestore server responded cleanly
+    if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions') || msg.includes('not-found')) {
+      return true;
+    }
+    return false;
+  }
+}
+
 /**
  * Waits for all queued offline Firestore mutations to finish uploading to the server.
  * Safe to invoke repeatedly; deduplicates concurrent sync calls.
  */
-export async function flushPendingWritesToServer(timeoutMs = 20_000): Promise<boolean> {
+export async function flushPendingWritesToServer(
+  timeoutMs = 20_000,
+  forceReconnect = false,
+): Promise<boolean> {
   if (isDeviceOffline()) {
     cancelPendingSyncRetry();
     setOnlineStatus(false);
     return false;
   }
-  if (syncInFlight) return syncInFlight;
+  if (syncInFlight && !forceReconnect) return syncInFlight;
+  if (syncInFlight && forceReconnect) {
+    await syncInFlight.catch(() => false);
+  }
 
   if (retryTimerId !== null && typeof window !== 'undefined') {
     window.clearTimeout(retryTimerId);
@@ -145,19 +170,25 @@ export async function flushPendingWritesToServer(timeoutMs = 20_000): Promise<bo
 
   syncInFlight = (async () => {
     const hadPending = hasPendingOfflineWrites();
-    if (hadPending) {
+    if (hadPending || forceReconnect) {
       setSyncStatus('syncing');
     }
     try {
-      await syncFirestoreNetworkState(true);
+      await syncFirestoreNetworkState(true, forceReconnect);
       await Promise.race([
         waitForPendingWrites(db),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('sync-timeout')), timeoutMs),
         ),
       ]);
+      if (forceReconnect) {
+        const reachable = await probeServerReachable(Math.min(10_000, timeoutMs));
+        if (!reachable) {
+          throw new Error('server-unreachable');
+        }
+      }
       cancelPendingSyncRetry();
-      markAllSynced();
+      markAllSynced(forceReconnect);
       return true;
     } catch {
       if (isDeviceOffline()) {
@@ -166,6 +197,8 @@ export async function flushPendingWritesToServer(timeoutMs = 20_000): Promise<bo
       } else if (hadPending || hasPendingOfflineWrites()) {
         setSyncStatus('idle');
         schedulePendingSyncRetry();
+      } else {
+        setSyncStatus('idle');
       }
       return false;
     } finally {
@@ -194,11 +227,16 @@ export async function runFirestoreWrite(
         void flushPendingWritesToServer();
       })
       .catch(() => {
-        // Error will be surfaced on next online sync if rejected by rules
+        markPendingWrite(-1);
       });
     // Allow IndexedDB queuing and local snapshot updates to flush cleanly
     await new Promise((resolve) => setTimeout(resolve, 60));
     return { queuedOffline: true };
+  }
+
+  // Ensure Firestore network is enabled if it was previously disabled by an offline event
+  if (networkDisabledByOfflineEvent) {
+    void syncFirestoreNetworkState(true, true);
   }
 
   let settled = false;
@@ -223,7 +261,8 @@ export async function runFirestoreWrite(
           void flushPendingWritesToServer();
         })
         .catch(() => {
-          // Handled later during reconnect
+          // Write was rejected by the server; avoid leaving a permanently stuck pending count
+          markPendingWrite(-1);
         });
       return { queuedOffline: true };
     }

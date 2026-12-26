@@ -32,7 +32,7 @@ export function OfflineIndicator() {
     return (
       <button
         type="button"
-        onClick={() => void flushPendingWritesToServer()}
+        onClick={() => void flushPendingWritesToServer(20_000, true)}
         className="no-print fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#173f7b] hover:bg-[#133364] px-3.5 py-2.5 text-xs font-semibold text-white shadow-lg cursor-pointer transition-colors"
       >
         <CloudUpload className="w-4 h-4 shrink-0" />

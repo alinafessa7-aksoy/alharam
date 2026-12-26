@@ -945,6 +945,7 @@ export async function saveTeacherSubjectScores(
   allowedSubjectIds: string[],
   staff: StaffMember,
   existingScoresMap: Map<string, ScoreRecord>,
+  waitTimeoutMs = 4500,
 ): Promise<{ count: number; queuedOffline: boolean }> {
   if (!PATTERNS.ID.test(classId)) {
     throw new Error('معرّف الصف غير صالح.');
@@ -956,7 +957,8 @@ export async function saveTeacherSubjectScores(
     throw new Error('لا توجد مواد دراسية مخولة لك في هذا الصف.');
   }
 
-  const actorName = cleanText(staff.displayName || staff.username || staff.email, MAX_LENGTHS.DISPLAY_NAME);
+  const actorName =
+    cleanText(staff.displayName || staff.username || staff.email, MAX_LENGTHS.DISPLAY_NAME) || 'معلم';
   const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
 
   for (const item of updates) {
@@ -1031,7 +1033,7 @@ export async function saveTeacherSubjectScores(
     for (let i = 0; i < ops.length; i += 300) {
       const batch = writeBatch(db);
       ops.slice(i, i + 300).forEach((fn) => fn(batch));
-      const { queuedOffline } = await runFirestoreWrite(batch.commit());
+      const { queuedOffline } = await runFirestoreWrite(batch.commit(), waitTimeoutMs);
       if (queuedOffline) anyQueuedOffline = true;
     }
     return { count: ops.length, queuedOffline: anyQueuedOffline };
