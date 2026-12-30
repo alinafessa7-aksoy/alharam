@@ -130,46 +130,48 @@ function buildStudentCertificatePagesHtml(
   const page1 = `
     <div class="pdf-page" style="width:794px;height:1122px;padding:20px;background:#ffffff;color:#111111;font-family:Tahoma,Arial,sans-serif;direction:rtl;box-sizing:border-box;">
       <div style="width:100%;height:100%;border:3px solid #111111;padding:3.5px;box-sizing:border-box;">
-        <div style="width:100%;height:100%;border:2px solid #9ca3af;padding:12px 16px 10px 16px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;background:#ffffff;">
+        <div style="width:100%;height:100%;border:2px solid #9ca3af;padding:14px 16px 12px 16px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;background:#ffffff;">
           <div>
-            <div style="display:grid;grid-template-columns:104px 1fr 104px;gap:8px;align-items:start;direction:rtl;">
-              <div style="display:flex;justify-content:center;padding-top:2px;">
-                <img src="${escapeHtml(logoUrl)}" alt="شعار المدرسة" style="width:98px;height:98px;object-fit:contain;" />
+            <div style="display:grid;grid-template-columns:146px 1fr 146px;gap:8px;align-items:center;direction:rtl;">
+              <div style="display:flex;justify-content:center;">
+                <img src="${escapeHtml(logoUrl)}" alt="شعار المدرسة" style="width:138px;height:138px;object-fit:contain;" />
               </div>
-              <div style="text-align:center;line-height:1.5;color:#111111;padding-top:2px;">
-                <div style="font-size:14px;font-weight:bold;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-                <div style="font-size:12.5px;font-weight:600;margin-top:2px;">﴿ وقل ربي زدني علماً ﴾</div>
-                <div style="font-size:12px;font-weight:500;margin-top:2px;">${escapeHtml(header.ministryLine)}</div>
-                <div style="font-size:12px;font-weight:500;">${escapeHtml(header.localityLine)}</div>
-                <div style="font-size:12px;font-weight:500;">${escapeHtml(header.officeLine)}</div>
+              <div style="text-align:center;line-height:1.45;color:#111111;">
+                <div style="font-size:16.5px;font-weight:bold;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+                <div style="font-size:14px;font-weight:600;margin-top:2px;">﴿ وقل ربي زدني علماً ﴾</div>
+                <div style="font-size:13.5px;font-weight:600;margin-top:2px;">${escapeHtml(header.ministryLine)}</div>
+                <div style="font-size:13.5px;font-weight:600;">${escapeHtml(header.localityLine)}</div>
+                <div style="font-size:13.5px;font-weight:600;">${escapeHtml(header.officeLine)}</div>
                 <div style="margin-top:4px;">
-                  <span style="display:inline-block;font-size:17.5px;font-weight:800;color:#000000;border-bottom:2px solid #000000;padding:0 4px 2px 4px;">${escapeHtml(header.schoolName)}</span>
+                  <span style="display:inline-block;font-size:22px;font-weight:800;color:#000000;border-bottom:2.5px solid #000000;padding:0 8px 2px 8px;line-height:1.3;">${escapeHtml(header.schoolName)}</span>
                 </div>
-                <div style="font-size:13.5px;font-weight:bold;margin-top:6px;color:#111111;">
+                <div style="font-size:15.5px;font-weight:bold;margin-top:6px;color:#111111;">
                   نتيجة ${escapeHtml(termLabel)} ${escapeHtml(settings.academicYear)}
                 </div>
               </div>
-              <div style="display:flex;justify-content:center;padding-top:2px;">
-                <img src="${escapeHtml(logoUrl)}" alt="شعار المدرسة" style="width:98px;height:98px;object-fit:contain;" />
+              <div style="display:flex;justify-content:center;">
+                <img src="${escapeHtml(logoUrl)}" alt="شعار المدرسة" style="width:138px;height:138px;object-fit:contain;" />
               </div>
             </div>
 
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:24px;margin:10px 0 12px 0;padding:0 4px 0 18px;font-size:13.5px;font-weight:bold;color:#000000;">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:24px;margin:12px 0 6px 0;padding:0 4px 0 18px;font-size:14.5px;font-weight:bold;color:#000000;">
               <div style="display:flex;align-items:baseline;gap:6px;flex:1;min-width:0;">
                 <span style="flex-shrink:0;">الإسم :</span>
-                <span style="flex:1;border-bottom:1px dotted #4b5563;padding:0 6px 2px 6px;font-size:14px;color:#0f2b48;">${escapeHtml(item.student.name)}</span>
+                <span style="flex:1;border-bottom:1px dotted #4b5563;padding:0 6px 2px 6px;font-size:15px;color:#0f2b48;">${escapeHtml(item.student.name)}</span>
               </div>
               <div style="flex-shrink:0;display:flex;align-items:baseline;gap:6px;">
                 <span>الصف:</span>
                 <span style="color:#0f2b48;">${escapeHtml(schoolClass.name)}</span>
               </div>
             </div>
+          </div>
 
-            <div style="display:flex;flex-direction:row;align-items:stretch;gap:12px;width:100%;direction:rtl;box-sizing:border-box;">
+          <div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;width:100%;padding:12px 0;box-sizing:border-box;">
+            <div style="display:flex;flex-direction:row;align-items:stretch;gap:12px;width:100%;margin:0 auto;direction:rtl;box-sizing:border-box;">
               <div style="flex:1 1 0%;min-width:0;display:flex;flex-direction:column;">
                 <div style="position:relative;width:100%;">
                   <div style="position:absolute;top:36px;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;z-index:0;">
-                    <img src="${escapeHtml(logoUrl)}" alt="" style="width:285px;height:285px;object-fit:contain;opacity:0.14;" />
+                    <img src="${escapeHtml(logoUrl)}" alt="" style="width:310px;height:310px;object-fit:contain;opacity:0.14;" />
                   </div>
                   <table style="position:relative;z-index:1;width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:${rowFontSize};border:2px solid #000000;border-top-left-radius:10px;border-top-right-radius:10px;box-sizing:border-box;">
                     <thead>
@@ -254,13 +256,13 @@ function buildStudentCertificatePagesHtml(
           <img src="${escapeHtml(logoUrl)}" alt="" style="width:440px;height:440px;object-fit:contain;opacity:0.11;" />
         </div>
 
-        <div style="position:relative;z-index:1;text-align:center;line-height:1.6;color:#111111;padding-top:12px;">
-          <div style="font-size:15px;font-weight:bold;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-          <div style="font-size:13px;font-weight:600;margin-top:2px;">${escapeHtml(header.ministryLine)}</div>
-          <div style="font-size:13px;font-weight:600;">${escapeHtml(header.localityLine)}</div>
-          <div style="font-size:13px;font-weight:600;">${escapeHtml(header.officeLine)}</div>
-          <div style="margin-top:6px;">
-            <span style="display:inline-block;font-size:18px;font-weight:800;color:#000000;border-bottom:2px solid #000000;padding:0 8px 2px 8px;">${escapeHtml(header.schoolName)}</span>
+        <div style="position:relative;z-index:1;text-align:center;line-height:1.55;color:#111111;padding-top:12px;">
+          <div style="font-size:17px;font-weight:bold;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+          <div style="font-size:15px;font-weight:600;margin-top:4px;">${escapeHtml(header.ministryLine)}</div>
+          <div style="font-size:15px;font-weight:600;">${escapeHtml(header.localityLine)}</div>
+          <div style="font-size:15px;font-weight:600;">${escapeHtml(header.officeLine)}</div>
+          <div style="margin-top:8px;">
+            <span style="display:inline-block;font-size:22px;font-weight:800;color:#000000;border-bottom:2.5px solid #000000;padding:0 12px 2px 12px;">${escapeHtml(header.schoolName)}</span>
           </div>
         </div>
 
@@ -290,7 +292,7 @@ function buildStudentCertificatePagesHtml(
         </div>
 
         <div style="position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-bottom:8px;">
-          <img src="${escapeHtml(logoUrl)}" alt="شعار المدرسة" style="width:116px;height:116px;object-fit:contain;margin-bottom:6px;" />
+          <img src="${escapeHtml(logoUrl)}" alt="شعار المدرسة" style="width:148px;height:148px;object-fit:contain;margin-bottom:8px;" />
           <div style="font-size:16px;font-weight:800;color:#000000;">${escapeHtml(yearLabel)}</div>
           <div style="font-size:11.5px;font-weight:600;color:#475569;margin-top:4px;">
             تاريخ اعتماد النتيجة : ${escapeHtml(approvalDateText)}

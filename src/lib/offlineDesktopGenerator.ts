@@ -2336,29 +2336,31 @@ export function buildOfflineDesktopHtml(
         var page1 =
           '<div class="print-page" style="border:2.5px solid #1e293b;padding:10px 14px;min-height:270mm;box-sizing:border-box;background:#ffffff;display:flex;flex-direction:column;justify-content:space-between;">' +
             '<div>' +
-              '<div style="display:grid;grid-template-columns:94px 1fr 94px;align-items:center;gap:12px;padding-bottom:8px;margin-bottom:8px;direction:rtl;">' +
-                '<div style="display:flex;justify-content:center;">' + logoHtml(90, 90) + '</div>' +
+              '<div style="display:grid;grid-template-columns:140px 1fr 140px;align-items:center;gap:10px;padding-bottom:8px;margin-bottom:8px;direction:rtl;">' +
+                '<div style="display:flex;justify-content:center;">' + logoHtml(132, 132) + '</div>' +
                 '<div style="text-align:center;font-weight:700;line-height:1.45;">' +
-                  '<div style="font-size:13px;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>' +
-                  '<div style="font-size:12px;color:#1e293b;margin-top:2px;">﴿ وقل رب زدني علماً ﴾</div>' +
-                  '<div style="font-size:11px;margin-top:2px;">' + esc(header.ministryLine) + '</div>' +
-                  '<div style="font-size:11px;">' + esc(header.localityLine) + '</div>' +
-                  '<div style="font-size:11px;">' + esc(header.officeLine) + '</div>' +
-                  '<div style="font-size:16px;color:#0f172a;text-decoration:underline;text-underline-offset:4px;margin-top:3px;">' + esc(header.schoolName) + '</div>' +
-                  '<div style="font-size:13px;margin-top:3px;">نتيجة ' + esc(termLabel) + ' — العام الدراسي <span class="num">' + esc(header.academicYear) + '</span></div>' +
+                  '<div style="font-size:16px;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>' +
+                  '<div style="font-size:14px;color:#1e293b;margin-top:2px;">﴿ وقل رب زدني علماً ﴾</div>' +
+                  '<div style="font-size:13px;margin-top:2px;">' + esc(header.ministryLine) + '</div>' +
+                  '<div style="font-size:13px;">' + esc(header.localityLine) + '</div>' +
+                  '<div style="font-size:13px;">' + esc(header.officeLine) + '</div>' +
+                  '<div style="font-size:21px;font-weight:800;color:#0f172a;text-decoration:underline;text-underline-offset:4px;margin-top:4px;">' + esc(header.schoolName) + '</div>' +
+                  '<div style="font-size:15px;margin-top:4px;">نتيجة ' + esc(termLabel) + ' — العام الدراسي <span class="num">' + esc(header.academicYear) + '</span></div>' +
                 '</div>' +
-                '<div style="display:flex;justify-content:center;">' + logoHtml(90, 90) + '</div>' +
+                '<div style="display:flex;justify-content:center;">' + logoHtml(132, 132) + '</div>' +
               '</div>' +
 
-              '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:6px 10px;margin-bottom:10px;font-size:13px;font-weight:700;border-top:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;background:#f8fafc;direction:rtl;">' +
-                '<div>الاسم : <span style="color:#173f7b;font-size:14px;margin-right:4px;">' + esc(item.student.name) + '</span></div>' +
+              '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:7px 10px;margin-bottom:10px;font-size:14px;font-weight:700;border-top:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;background:#f8fafc;direction:rtl;">' +
+                '<div>الاسم : <span style="color:#173f7b;font-size:15px;margin-right:4px;">' + esc(item.student.name) + '</span></div>' +
                 '<div>الصف : <span style="color:#173f7b;margin-right:4px;">' + esc(cls.name) + '</span></div>' +
               '</div>' +
+            '</div>' +
 
+            '<div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;padding:10px 0;">' +
               '<div style="display:grid;grid-template-columns:1fr 205px;gap:12px;align-items:stretch;position:relative;direction:rtl;">' +
                 '<div style="position:relative;display:flex;flex-direction:column;justify-content:space-between;">' +
                   '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0.09;z-index:0;">' +
-                    logoHtml(230, 230) +
+                    logoHtml(280, 280) +
                   '</div>' +
                   '<div style="position:relative;z-index:1;">' +
                     '<table style="width:100%;border-collapse:collapse;text-align:center;font-size:12px;border:2px solid #0f172a;">' +
@@ -2424,12 +2426,12 @@ export function buildOfflineDesktopHtml(
             '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0.08;z-index:0;">' +
               logoHtml(340, 340) +
             '</div>' +
-            '<div style="position:relative;z-index:1;text-align:center;font-weight:700;line-height:1.6;">' +
-              '<div style="font-size:13px;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>' +
-              '<div style="font-size:12px;">' + esc(header.ministryLine) + '</div>' +
-              '<div style="font-size:12px;">' + esc(header.localityLine) + '</div>' +
-              '<div style="font-size:12px;">' + esc(header.officeLine) + '</div>' +
-              '<div style="font-size:17px;color:#0f172a;text-decoration:underline;text-underline-offset:4px;margin-top:3px;">' + esc(header.schoolName) + '</div>' +
+            '<div style="position:relative;z-index:1;text-align:center;font-weight:700;line-height:1.55;">' +
+              '<div style="font-size:16.5px;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>' +
+              '<div style="font-size:14.5px;">' + esc(header.ministryLine) + '</div>' +
+              '<div style="font-size:14.5px;">' + esc(header.localityLine) + '</div>' +
+              '<div style="font-size:14.5px;">' + esc(header.officeLine) + '</div>' +
+              '<div style="font-size:21px;font-weight:800;color:#0f172a;text-decoration:underline;text-underline-offset:4px;margin-top:4px;">' + esc(header.schoolName) + '</div>' +
             '</div>' +
 
             '<div style="position:relative;z-index:1;text-align:right;margin:16px 0;line-height:2;">' +
@@ -2452,7 +2454,7 @@ export function buildOfflineDesktopHtml(
             '</div>' +
 
             '<div style="position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px 0;">' +
-              '<div style="margin-bottom:8px;">' + logoHtml(100, 100) + '</div>' +
+              '<div style="margin-bottom:8px;">' + logoHtml(140, 140) + '</div>' +
               '<div style="font-size:13px;font-weight:700;color:#0f172a;">تاريخ اعتماد النتيجة : <span class="num">' + esc(approvalDateText) + '</span></div>' +
             '</div>' +
           '</div>';

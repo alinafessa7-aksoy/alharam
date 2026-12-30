@@ -124,61 +124,62 @@ function StudentCertificatePage({
           className="w-full h-full flex flex-col justify-between box-border"
           style={{
             border: '2px solid #9ca3af',
-            padding: '12px 16px 10px 16px',
+            padding: '14px 16px 12px 16px',
             background: '#ffffff',
           }}
         >
+          {/* Top Section: Header + Student Name & Class */}
           <div>
             {/* Top Header: Dual Circular Emblems + Centered Official Stack */}
             <div
-              className="grid items-start gap-2"
+              className="grid items-center gap-2"
               style={{
                 direction: 'rtl',
-                gridTemplateColumns: '104px 1fr 104px',
+                gridTemplateColumns: '146px 1fr 146px',
               }}
             >
-              <div className="flex justify-center pt-0.5">
+              <div className="flex justify-center">
                 <img
                   src="/school-logo-circle.png"
                   alt="شعار المدرسة"
-                  className="w-[98px] h-[98px] object-contain"
+                  className="w-[138px] h-[138px] object-contain"
                 />
               </div>
 
-              <div className="text-center leading-[1.48] text-[#111111] pt-0.5">
-                <div className="text-[14px] font-bold">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-                <div className="text-[12.5px] font-semibold mt-0.5">﴿ وقل ربي زدني علماً ﴾</div>
-                <div className="text-[12px] font-medium mt-0.5">{header.ministryLine}</div>
-                <div className="text-[12px] font-medium">{header.localityLine}</div>
-                <div className="text-[12px] font-medium">{header.officeLine}</div>
+              <div className="text-center leading-[1.45] text-[#111111]">
+                <div className="text-[16.5px] font-bold">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+                <div className="text-[14px] font-semibold mt-0.5">﴿ وقل ربي زدني علماً ﴾</div>
+                <div className="text-[13.5px] font-semibold mt-0.5">{header.ministryLine}</div>
+                <div className="text-[13.5px] font-semibold">{header.localityLine}</div>
+                <div className="text-[13.5px] font-semibold">{header.officeLine}</div>
                 <div className="mt-1">
-                  <span className="inline-block text-[17.5px] font-extrabold text-[#000000] border-b-[2px] border-[#000000] pb-0.5 px-1">
+                  <span className="inline-block text-[22px] font-extrabold text-[#000000] border-b-[2.5px] border-[#000000] pb-0.5 px-2 leading-[1.3]">
                     {header.schoolName}
                   </span>
                 </div>
-                <div className="text-[13.5px] font-bold mt-1.5 text-[#111111]">
+                <div className="text-[15.5px] font-bold mt-1.5 text-[#111111]">
                   نتيجة {termLabel}{' '}
                   <span className="font-mono-num">{settings.academicYear}</span>
                 </div>
               </div>
 
-              <div className="flex justify-center pt-0.5">
+              <div className="flex justify-center">
                 <img
                   src="/school-logo-circle.png"
                   alt="شعار المدرسة"
-                  className="w-[98px] h-[98px] object-contain"
+                  className="w-[138px] h-[138px] object-contain"
                 />
               </div>
             </div>
 
             {/* Student Name & Class Row */}
             <div
-              className="flex items-baseline justify-between gap-6 mt-2 mb-2.5 pr-[4px] pl-[18px] text-[13.5px] font-bold text-[#000000]"
+              className="flex items-baseline justify-between gap-6 mt-3 mb-1.5 pr-[4px] pl-[18px] text-[14.5px] font-bold text-[#000000]"
               style={{ direction: 'rtl' }}
             >
               <div className="flex items-baseline gap-1.5 flex-1 min-w-0">
                 <span className="shrink-0">الإسم :</span>
-                <span className="flex-1 border-b border-dotted border-[#4b5563] pb-0.5 px-1.5 text-[14px] text-[#0f2b48] truncate">
+                <span className="flex-1 border-b border-dotted border-[#4b5563] pb-0.5 px-1.5 text-[15px] text-[#0f2b48] truncate">
                   {item.student.name}
                 </span>
               </div>
@@ -187,7 +188,20 @@ function StudentCertificatePage({
                 <span className="text-[#0f2b48]">{schoolClass.name}</span>
               </div>
             </div>
+          </div>
 
+          {/* Middle Section: Vertically Centered Grades Table + Summary & Notes Panel */}
+          <div
+            style={{
+              flex: '1 1 auto',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              width: '100%',
+              padding: '12px 0',
+              boxSizing: 'border-box',
+            }}
+          >
             {/* Main 2-Column Body: Grades Table (Right ~73%) + Summary & Notes Panel (Left ~27%) */}
             <div
               style={{
@@ -196,6 +210,7 @@ function StudentCertificatePage({
                 alignItems: 'stretch',
                 gap: '12px',
                 width: '100%',
+                margin: '0 auto',
                 direction: 'rtl',
                 boxSizing: 'border-box',
               }}
@@ -220,8 +235,8 @@ function StudentCertificatePage({
                       src="/school-logo-circle.png"
                       alt=""
                       style={{
-                        width: '285px',
-                        height: '285px',
+                        width: '310px',
+                        height: '310px',
                         objectFit: 'contain',
                         opacity: 0.14,
                       }}
@@ -641,13 +656,13 @@ function StudentCertificatePage({
         </div>
 
         {/* Top Official Header Stack */}
-        <div className="relative text-center leading-[1.6] text-[#111111] pt-3" style={{ zIndex: 1 }}>
-          <div className="text-[15px] font-bold">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-          <div className="text-[13px] font-semibold mt-0.5">{header.ministryLine}</div>
-          <div className="text-[13px] font-semibold">{header.localityLine}</div>
-          <div className="text-[13px] font-semibold">{header.officeLine}</div>
-          <div className="mt-1.5">
-            <span className="inline-block text-[18px] font-extrabold text-[#000000] border-b-[2px] border-[#000000] pb-0.5 px-2">
+        <div className="relative text-center leading-[1.55] text-[#111111] pt-3" style={{ zIndex: 1 }}>
+          <div className="text-[17px] font-bold">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+          <div className="text-[15px] font-semibold mt-1">{header.ministryLine}</div>
+          <div className="text-[15px] font-semibold">{header.localityLine}</div>
+          <div className="text-[15px] font-semibold">{header.officeLine}</div>
+          <div className="mt-2">
+            <span className="inline-block text-[22px] font-extrabold text-[#000000] border-b-[2.5px] border-[#000000] pb-0.5 px-3">
               {header.schoolName}
             </span>
           </div>
@@ -697,7 +712,7 @@ function StudentCertificatePage({
           <img
             src="/school-logo-circle.png"
             alt="شعار المدرسة"
-            className="w-[116px] h-[116px] object-contain mb-1.5"
+            className="w-[148px] h-[148px] object-contain mb-2"
           />
           <div className="text-[16px] font-extrabold text-[#000000] font-mono-num">
             {yearLabel}
@@ -730,31 +745,31 @@ function ReportOfficialHeader({
     <div className="mb-4" style={{ direction: 'rtl' }}>
       <div
         className="grid items-center gap-3 pb-3 border-b-2 border-[#111111]"
-        style={{ gridTemplateColumns: '76px 1fr 76px' }}
+        style={{ gridTemplateColumns: '98px 1fr 98px' }}
       >
         <div className="flex justify-center">
           <img
             src="/school-logo-circle.png"
             alt="شعار المدرسة"
-            className="w-[70px] h-[70px] object-contain"
+            className="w-[90px] h-[90px] object-contain"
           />
         </div>
         <div className="text-center leading-snug text-[#111111]">
-          <div className="text-[12.5px] font-bold">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-          <div className="text-[11px] font-medium">
+          <div className="text-[14px] font-bold">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+          <div className="text-[12.5px] font-semibold">
             {header.ministryLine} — {header.localityLine}
           </div>
-          <div className="text-[11px] font-medium">{header.officeLine}</div>
-          <div className="text-[15.5px] font-extrabold text-[#000000] mt-0.5">
+          <div className="text-[12.5px] font-semibold">{header.officeLine}</div>
+          <div className="text-[19px] font-extrabold text-[#000000] mt-0.5">
             {header.schoolName}
           </div>
-          <div className="text-[13px] font-bold text-[#173f7b] mt-0.5">{title}</div>
+          <div className="text-[14px] font-bold text-[#173f7b] mt-0.5">{title}</div>
         </div>
         <div className="flex justify-center">
           <img
             src="/school-logo-circle.png"
             alt="شعار المدرسة"
-            className="w-[70px] h-[70px] object-contain"
+            className="w-[90px] h-[90px] object-contain"
           />
         </div>
       </div>
