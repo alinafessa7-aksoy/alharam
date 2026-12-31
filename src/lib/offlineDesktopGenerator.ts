@@ -2419,7 +2419,7 @@ export function buildOfflineDesktopHtml(
               '</div>' +
               '<div style="display:flex;align-items:center;gap:6px;">' +
                 '<span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#173f7b;color:#fff;font-size:11px;">✓</span>' +
-                '<span>المدير : ........................</span>' +
+                '<span>المدير : سلمى أحمد حمدالسيد</span>' +
               '</div>' +
             '</div>' +
           '</div>';

@@ -589,8 +589,8 @@ function StudentCertificatePage({
                   <Briefcase className="w-[18px] h-[18px]" strokeWidth={1.8} />
                 </span>
                 <span className="shrink-0">المدير :</span>
-                <span className="flex-1 border-b border-dotted border-[#1f2937] pb-0.5 text-center">
-                  {'\u00A0'}
+                <span className="flex-1 border-b border-dotted border-[#1f2937] pb-0.5 text-center text-[12.5px] text-[#0f2b48]">
+                  {header.principalName || '\u00A0'}
                 </span>
               </div>
             </div>

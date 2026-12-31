@@ -53,6 +53,8 @@ export function toHindiDigits(value: string | number | null | undefined): string
   return String(value).replace(/\d/g, (d) => HINDI_DIGITS[Number(d)]);
 }
 
+export const SCHOOL_PRINCIPAL_NAME = 'سلمى أحمد حمدالسيد';
+
 export function resolveHeaderForClass(
   settings: SchoolSettings,
   schoolClass?: SchoolClass | null,
@@ -62,6 +64,7 @@ export function resolveHeaderForClass(
   localityLine: string;
   officeLine: string;
   stageLabel: string;
+  principalName: string;
 } {
   const isMiddle = schoolClass?.stage === 'middle';
   return {
@@ -74,6 +77,7 @@ export function resolveHeaderForClass(
       ? settings.middleOfficeLine?.trim() || DEFAULT_SCHOOL_SETTINGS.middleOfficeLine!
       : settings.officeLine,
     stageLabel: stageDisplayName(schoolClass?.stage),
+    principalName: SCHOOL_PRINCIPAL_NAME,
   };
 }
 

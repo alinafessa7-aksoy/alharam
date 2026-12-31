@@ -233,7 +233,7 @@ function buildStudentCertificatePagesHtml(
                   </svg>
                 </span>
                 <span style="flex-shrink:0;">المدير :</span>
-                <span style="flex:1;border-bottom:1px dotted #1f2937;padding-bottom:2px;text-align:center;">&nbsp;</span>
+                <span style="flex:1;border-bottom:1px dotted #1f2937;padding-bottom:2px;text-align:center;font-size:12.5px;color:#0f2b48;">${header.principalName ? escapeHtml(header.principalName) : '&nbsp;'}</span>
               </div>
             </div>
             <div style="text-align:center;font-size:10.5px;font-weight:600;color:#475569;margin-top:10px;">
