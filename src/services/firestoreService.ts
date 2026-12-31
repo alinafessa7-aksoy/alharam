@@ -26,7 +26,7 @@ import {
   runFirestoreWrite,
 } from '../lib/firebase';
 import { setServerPendingWrites } from '../lib/offlineSyncState';
-import { compareArabicNames, normalizeArabicText, subjectMaxForTerm } from '../lib/grading';
+import { compareArabicNames, compareSubjects, normalizeArabicText, subjectMaxForTerm } from '../lib/grading';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_SCHOOL_SETTINGS,
@@ -490,7 +490,10 @@ export function subscribeClassBundle(
       if (disposed) return;
       pendingFlags.subj = snap.metadata.hasPendingWrites;
       publishPending();
-      onSubjects(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Subject, 'id'>) })));
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<Subject, 'id'>) }))
+        .sort(compareSubjects);
+      onSubjects(list);
     },
     (error) => {
       if (disposed) return;
@@ -679,10 +682,10 @@ export async function seedStarterSchoolData(
   });
 
   const defaultSubjects = [
-    { id: 's1', name: 'اللغة العربية', maxFirst: 50, maxLast: 50, order: 1 },
-    { id: 's2', name: 'اللغة الإنجليزية', maxFirst: 50, maxLast: 50, order: 2 },
-    { id: 's3', name: 'الرياضيات', maxFirst: 50, maxLast: 50, order: 3 },
-    { id: 's4', name: 'التربية الإسلامية', maxFirst: 50, maxLast: 50, order: 4 },
+    { id: 's4', name: 'التربية الإسلامية', maxFirst: 50, maxLast: 50, order: 1 },
+    { id: 's1', name: 'اللغة العربية', maxFirst: 50, maxLast: 50, order: 2 },
+    { id: 's2', name: 'اللغة الإنجليزية', maxFirst: 50, maxLast: 50, order: 3 },
+    { id: 's3', name: 'الرياضيات', maxFirst: 50, maxLast: 50, order: 4 },
   ];
 
   for (const s of defaultSubjects) {

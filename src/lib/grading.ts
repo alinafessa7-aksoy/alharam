@@ -38,6 +38,59 @@ export function sortByAcademicRank(a: ComputedStudentResult, b: ComputedStudentR
   return compareArabicNames(a.student.name, b.student.name);
 }
 
+export const CANONICAL_SUBJECT_ORDER = [
+  'التربية الإسلامية',
+  'اللغة العربية',
+  'اللغة الإنجليزية',
+  'الرياضيات',
+  'العلوم',
+  'التاريخ',
+  'الجغرافيا',
+  'تكنولوجيا الاتصالات',
+  'التربية التقنية',
+] as const;
+
+const CANONICAL_SUBJECT_RANK = new Map<string, number>(
+  CANONICAL_SUBJECT_ORDER.map((name, idx) => [normalizeArabicText(name), idx]),
+);
+
+export function getCanonicalSubjectRank(name: string): number {
+  const norm = normalizeArabicText(name);
+  const exact = CANONICAL_SUBJECT_RANK.get(norm);
+  if (exact !== undefined) return exact;
+
+  if (norm.includes('تكنولوجيا') && (norm.includes('اتصال') || norm.includes('معلومات'))) return 7;
+  if (norm.includes('تربيه') && norm.includes('تقني')) return 8;
+  if (norm.includes('تربيه') && norm.includes('اسلامي')) return 0;
+
+  for (let i = 0; i < CANONICAL_SUBJECT_ORDER.length; i += 1) {
+    const target = normalizeArabicText(CANONICAL_SUBJECT_ORDER[i]);
+    if (norm.includes(target)) return i;
+  }
+
+  if (norm === 'اسلاميه' || norm.includes('الاسلاميه') || norm.includes('قران')) return 0;
+  if (norm === 'عربي' || norm === 'العربيه' || norm.includes('لغه عربيه')) return 1;
+  if (norm === 'انجليزي' || norm === 'الانجليزيه' || norm.includes('انجليز') || norm.includes('english')) return 2;
+  if (norm.includes('رياضيات')) return 3;
+  if (norm === 'علوم' || norm === 'العلوم') return 4;
+  if (norm.includes('تاريخ')) return 5;
+  if (norm.includes('جغرافيا')) return 6;
+  if (norm.includes('تكنولوجيا') || norm.includes('حاسوب')) return 7;
+  if (norm.includes('تقنيه')) return 8;
+
+  return CANONICAL_SUBJECT_ORDER.length;
+}
+
+export function compareSubjects(
+  a: Pick<Subject, 'name' | 'order'>,
+  b: Pick<Subject, 'name' | 'order'>,
+): number {
+  const rankA = getCanonicalSubjectRank(a.name);
+  const rankB = getCanonicalSubjectRank(b.name);
+  if (rankA !== rankB) return rankA - rankB;
+  return (a.order || 0) - (b.order || 0) || compareArabicNames(a.name, b.name);
+}
+
 export function termDisplayName(term: TermKey): string {
   return term === 'first' ? 'الفترة الأولى' : 'الفترة الأخيرة';
 }
@@ -110,7 +163,8 @@ export function computeClassTermSummary(
     }
   }
 
-  const hasSubjects = subjects.length > 0;
+  const orderedSubjects = [...subjects].sort(compareSubjects);
+  const hasSubjects = orderedSubjects.length > 0;
 
   const baseResults: ComputedStudentResult[] = students.map((student, listIndex) => {
     const record = scoreMap.get(student.id);
@@ -121,7 +175,7 @@ export function computeClassTermSummary(
     let max = 0;
     let complete = hasSubjects;
 
-    const rows: SubjectScoreRow[] = subjects.map((subj) => {
+    const rows: SubjectScoreRow[] = orderedSubjects.map((subj) => {
       const subjMax = subjectMaxForTerm(subj, term);
       const passMark = subjectPassMark(subjMax);
       const rawVal = values[subj.id];
@@ -207,7 +261,7 @@ export function computeClassTermSummary(
   }
 
   // Compute accurate subject achievement averages over ONLY students who actually have a recorded score
-  const subjectAverages: SubjectAverageStats[] = subjects.map((subj) => {
+  const subjectAverages: SubjectAverageStats[] = orderedSubjects.map((subj) => {
     const subjMax = subjectMaxForTerm(subj, term);
     let sum = 0;
     let gradedCount = 0;

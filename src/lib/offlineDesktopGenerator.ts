@@ -59,10 +59,10 @@ export function buildStarterOfflinePayload(settings?: SchoolSettings): SchoolBac
         stage: 'primary',
         order: 1,
         subjects: [
-          { id: 's1', name: 'اللغة العربية', maxFirst: 50, maxLast: 50, order: 1 },
-          { id: 's2', name: 'اللغة الإنجليزية', maxFirst: 50, maxLast: 50, order: 2 },
-          { id: 's3', name: 'الرياضيات', maxFirst: 50, maxLast: 50, order: 3 },
-          { id: 's4', name: 'التربية الإسلامية', maxFirst: 50, maxLast: 50, order: 4 },
+          { id: 's4', name: 'التربية الإسلامية', maxFirst: 50, maxLast: 50, order: 1 },
+          { id: 's1', name: 'اللغة العربية', maxFirst: 50, maxLast: 50, order: 2 },
+          { id: 's2', name: 'اللغة الإنجليزية', maxFirst: 50, maxLast: 50, order: 3 },
+          { id: 's3', name: 'الرياضيات', maxFirst: 50, maxLast: 50, order: 4 },
         ],
         students: [],
         scores: [],
@@ -775,6 +775,52 @@ export function buildOfflineDesktopHtml(
         return na.localeCompare(nb, 'ar') || String(a || '').localeCompare(String(b || ''), 'ar');
       }
 
+      var CANONICAL_SUBJECT_ORDER = [
+        'التربية الإسلامية',
+        'اللغة العربية',
+        'اللغة الإنجليزية',
+        'الرياضيات',
+        'العلوم',
+        'التاريخ',
+        'الجغرافيا',
+        'تكنولوجيا الاتصالات',
+        'التربية التقنية',
+      ];
+      var CANONICAL_SUBJECT_RANK = {};
+      for (var _si = 0; _si < CANONICAL_SUBJECT_ORDER.length; _si++) {
+        CANONICAL_SUBJECT_RANK[normalizeArabic(CANONICAL_SUBJECT_ORDER[_si])] = _si;
+      }
+
+      function getCanonicalSubjectRank(name) {
+        var norm = normalizeArabic(name);
+        if (Object.prototype.hasOwnProperty.call(CANONICAL_SUBJECT_RANK, norm)) {
+          return CANONICAL_SUBJECT_RANK[norm];
+        }
+        if (norm.indexOf('تكنولوجيا') !== -1 && (norm.indexOf('اتصال') !== -1 || norm.indexOf('معلومات') !== -1)) return 7;
+        if (norm.indexOf('تربيه') !== -1 && norm.indexOf('تقني') !== -1) return 8;
+        if (norm.indexOf('تربيه') !== -1 && norm.indexOf('اسلامي') !== -1) return 0;
+        for (var i = 0; i < CANONICAL_SUBJECT_ORDER.length; i++) {
+          if (norm.indexOf(normalizeArabic(CANONICAL_SUBJECT_ORDER[i])) !== -1) return i;
+        }
+        if (norm === 'اسلاميه' || norm.indexOf('الاسلاميه') !== -1 || norm.indexOf('قران') !== -1) return 0;
+        if (norm === 'عربي' || norm === 'العربيه' || norm.indexOf('لغه عربيه') !== -1) return 1;
+        if (norm === 'انجليزي' || norm === 'الانجليزيه' || norm.indexOf('انجليز') !== -1 || norm.indexOf('english') !== -1) return 2;
+        if (norm.indexOf('رياضيات') !== -1) return 3;
+        if (norm === 'علوم' || norm === 'العلوم') return 4;
+        if (norm.indexOf('تاريخ') !== -1) return 5;
+        if (norm.indexOf('جغرافيا') !== -1) return 6;
+        if (norm.indexOf('تكنولوجيا') !== -1 || norm.indexOf('حاسوب') !== -1) return 7;
+        if (norm.indexOf('تقنيه') !== -1) return 8;
+        return CANONICAL_SUBJECT_ORDER.length;
+      }
+
+      function compareSubjects(a, b) {
+        var ra = getCanonicalSubjectRank(a && a.name);
+        var rb = getCanonicalSubjectRank(b && b.name);
+        if (ra !== rb) return ra - rb;
+        return ((a && a.order) || 0) - ((b && b.order) || 0) || compareArabicNames(a && a.name, b && b.name);
+      }
+
       function makeId(prefix) {
         return (prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)).replace(/[^a-zA-Z0-9_-]/g, '');
       }
@@ -964,7 +1010,7 @@ export function buildOfflineDesktopHtml(
         if (!cls) {
           return { results: [], subjectAverages: [], totalStudents: 0, completeCount: 0, passedCount: 0, failedCount: 0 };
         }
-        var subjects = (cls.subjects || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+        var subjects = (cls.subjects || []).slice().sort(compareSubjects);
         var students = (cls.students || []).slice().sort(function (a, b) { return compareArabicNames(a.name, b.name); });
         var hasSubjects = subjects.length > 0;
 
@@ -1341,7 +1387,7 @@ export function buildOfflineDesktopHtml(
           var prevId = idxInSummary > 0 ? summary.results[idxInSummary - 1].student.id : '';
           var nextId = idxInSummary >= 0 && idxInSummary < summary.results.length - 1 ? summary.results[idxInSummary + 1].student.id : '';
 
-          var subjectRowsHtml = (cls.subjects || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).map(function (subj) {
+          var subjectRowsHtml = (cls.subjects || []).slice().sort(compareSubjects).map(function (subj) {
             var m = subjectMax(subj, state.term);
             var pm = passMarkFor(m);
             var curVal = vals[subj.id];
@@ -1621,7 +1667,7 @@ export function buildOfflineDesktopHtml(
           return;
         }
         var summary = computeClassSummary(cls, state.term);
-        var subjects = (cls.subjects || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+        var subjects = (cls.subjects || []).slice().sort(compareSubjects);
         var ranked = summary.results.slice().sort(function (a, b) {
           if (a.rank !== null && b.rank !== null) return a.rank - b.rank;
           if (a.rank !== null) return -1;
@@ -1835,7 +1881,7 @@ export function buildOfflineDesktopHtml(
               '</div>' +
             '</div>';
         } else if (detailCls && state.detailSection === 'subjects') {
-          var subjRows = (detailCls.subjects || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).map(function (s) {
+          var subjRows = (detailCls.subjects || []).slice().sort(compareSubjects).map(function (s) {
             if (state.editingSubjId === s.id) {
               return '<tr>' +
                 '<td class="right"><input type="text" id="edit-subj-name" class="input" maxlength="80" value="' + esc(s.name) + '" style="width:100%;" /></td>' +
@@ -2490,7 +2536,7 @@ export function buildOfflineDesktopHtml(
           }
           printRoot.innerHTML = ranked.map(function (r) { return buildCertificatePageHtml(r, cls, header, termLabel); }).join('');
         } else {
-          var subjects = (cls.subjects || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+          var subjects = (cls.subjects || []).slice().sort(compareSubjects);
           var rankedList = summary.results.slice().sort(function (a, b) {
             if (a.rank !== null && b.rank !== null) return a.rank - b.rank;
             if (a.rank !== null) return -1;
