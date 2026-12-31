@@ -31,9 +31,63 @@ import {
 import {
   addStudent,
   logAuditEvent,
-  saveStudentTermScore,
+  saveBatchStudentTermScores,
   updateStudentName,
 } from '../services/firestoreService';
+
+type StudentDraft = {
+  values: Record<string, string>;
+  notes: string;
+};
+
+function draftKey(term: TermKey, studentId: string): string {
+  return `${term}::${studentId}`;
+}
+
+function buildDraftFromRecord(
+  subjects: Subject[],
+  record?: ScoreRecord,
+): StudentDraft {
+  const values: Record<string, string> = {};
+  for (const subj of subjects) {
+    const val = record?.values?.[subj.id];
+    values[subj.id] = typeof val === 'number' && Number.isFinite(val) ? String(val) : '';
+  }
+  return {
+    values,
+    notes: record?.notes ?? '',
+  };
+}
+
+function isStudentDraftDirty(
+  draft: StudentDraft | undefined,
+  subjects: Subject[],
+  record?: ScoreRecord,
+): boolean {
+  if (!draft) return false;
+  const savedNotes = record?.notes ?? '';
+  if (draft.notes !== savedNotes) return true;
+  for (const subj of subjects) {
+    const savedVal = record?.values?.[subj.id];
+    const hasSaved = typeof savedVal === 'number' && Number.isFinite(savedVal);
+    const raw = (draft.values[subj.id] ?? '').trim();
+    if (raw === '') {
+      if (hasSaved) return true;
+      continue;
+    }
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return true;
+    if (!hasSaved || num !== savedVal) return true;
+  }
+  return false;
+}
+
+function formatStudentCount(n: number): string {
+  if (n === 1) return 'طالب واحد';
+  if (n === 2) return 'طالبين';
+  if (n <= 10) return `${n} طلاب`;
+  return `${n} طالباً`;
+}
 
 export function ScoreEntryView({
   schoolClass,
@@ -60,8 +114,7 @@ export function ScoreEntryView({
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
-  const [draftValues, setDraftValues] = useState<Record<string, string>>({});
-  const [draftNotes, setDraftNotes] = useState('');
+  const [draftsByKey, setDraftsByKey] = useState<Record<string, StudentDraft>>({});
   const [saving, setSaving] = useState(false);
 
   // Add / edit student inline states (available to Guide, Deputy, and Admin)
@@ -73,13 +126,14 @@ export function ScoreEntryView({
 
   const isLockedForUser = isTermLocked && staff.role !== 'admin' && staff.role !== 'deputy';
 
-  // Reset selected student cleanly when class changes
+  // Reset drafts and selected student cleanly when class changes
   useEffect(() => {
     setSearchQuery('');
     setShowAddStudent(false);
     setNewStudentName('');
     setEditingName(false);
     setEditStudentName('');
+    setDraftsByKey({});
     setSelectedStudentId(students[0]?.id || '');
   }, [schoolClass?.id]);
 
@@ -95,6 +149,16 @@ export function ScoreEntryView({
       setEditingName(false);
     }
   }, [students, selectedStudentId]);
+
+  const scoresByStudentId = useMemo(() => {
+    const map = new Map<string, ScoreRecord>();
+    for (const sc of scores) {
+      if (sc.term === term) {
+        map.set(sc.studentId, sc);
+      }
+    }
+    return map;
+  }, [scores, term]);
 
   const filteredStudents = useMemo(() => {
     const q = normalizeArabicText(searchQuery);
@@ -113,8 +177,8 @@ export function ScoreEntryView({
   );
 
   const existingRecord = useMemo(
-    () => scores.find((sc) => sc.studentId === selectedStudentId && sc.term === term),
-    [scores, selectedStudentId, term],
+    () => scoresByStudentId.get(selectedStudentId),
+    [scoresByStudentId, selectedStudentId],
   );
 
   const selectedComputed = useMemo(
@@ -122,33 +186,73 @@ export function ScoreEntryView({
     [summary.results, selectedStudentId],
   );
 
-  // Populate draft inputs when student, term, subjects, or stored record changes
-  useEffect(() => {
-    const next: Record<string, string> = {};
-    for (const subj of subjects) {
-      const val = existingRecord?.values?.[subj.id];
-      next[subj.id] = typeof val === 'number' && Number.isFinite(val) ? String(val) : '';
-    }
-    setDraftValues(next);
-    setDraftNotes(existingRecord?.notes ?? '');
-  }, [selectedStudentId, term, existingRecord, subjects]);
+  const currentKey = selectedStudentId ? draftKey(term, selectedStudentId) : '';
 
-  const isDirty = useMemo(() => {
-    if (!selectedStudent) return false;
-    const savedNotes = existingRecord?.notes ?? '';
-    if (draftNotes !== savedNotes) return true;
-    for (const subj of subjects) {
-      const savedVal = existingRecord?.values?.[subj.id];
-      const savedStr = typeof savedVal === 'number' && Number.isFinite(savedVal) ? String(savedVal) : '';
-      if ((draftValues[subj.id] ?? '') !== savedStr) return true;
+  const currentDraft = useMemo(() => {
+    if (!selectedStudentId) return { values: {}, notes: '' };
+    return draftsByKey[currentKey] ?? buildDraftFromRecord(subjects, existingRecord);
+  }, [draftsByKey, currentKey, selectedStudentId, subjects, existingRecord]);
+
+  const dirtyStudentStatus = useMemo(() => {
+    const dirtyIds = new Set<string>();
+    const invalidIds = new Set<string>();
+    const dirtyList: Array<{
+      student: Student;
+      draft: StudentDraft;
+      existingRecord?: ScoreRecord;
+      firstInvalidSubject?: Subject;
+    }> = [];
+
+    for (const st of students) {
+      const key = draftKey(term, st.id);
+      const draft = draftsByKey[key];
+      if (!draft) continue;
+      const rec = scoresByStudentId.get(st.id);
+      if (!isStudentDraftDirty(draft, subjects, rec)) continue;
+
+      let firstInvalidSubject: Subject | undefined;
+      for (const subj of subjects) {
+        const raw = (draft.values[subj.id] ?? '').trim();
+        if (raw === '') continue;
+        const max = subjectMaxForTerm(subj, term);
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num < 0 || num > max) {
+          firstInvalidSubject = subj;
+          break;
+        }
+      }
+
+      dirtyIds.add(st.id);
+      if (firstInvalidSubject) invalidIds.add(st.id);
+      dirtyList.push({
+        student: st,
+        draft,
+        existingRecord: rec,
+        firstInvalidSubject,
+      });
     }
-    return false;
-  }, [selectedStudent, existingRecord, draftNotes, draftValues, subjects]);
+
+    return { dirtyIds, invalidIds, dirtyList };
+  }, [students, term, draftsByKey, scoresByStudentId, subjects]);
+
+  const dirtyCount = dirtyStudentStatus.dirtyList.length;
+  const isCurrentDirty = Boolean(selectedStudent && dirtyStudentStatus.dirtyIds.has(selectedStudent.id));
+
+  // Warn before reloading/closing tab while unsaved edits exist
+  useEffect(() => {
+    if (dirtyCount === 0) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirtyCount]);
 
   const validationErrors = useMemo(() => {
     const errs: Record<string, string> = {};
     for (const subj of subjects) {
-      const raw = (draftValues[subj.id] ?? '').trim();
+      const raw = (currentDraft.values[subj.id] ?? '').trim();
       const max = subjectMaxForTerm(subj, term);
       if (raw === '') {
         continue;
@@ -159,7 +263,7 @@ export function ScoreEntryView({
       }
     }
     return errs;
-  }, [subjects, draftValues, term]);
+  }, [subjects, currentDraft.values, term]);
 
   const canManageAcademics = staff.role === 'admin' || staff.role === 'deputy';
 
@@ -183,6 +287,41 @@ export function ScoreEntryView({
         )}
       </div>
     );
+  }
+
+  function updateCurrentScore(subjectId: string, value: string) {
+    if (!selectedStudentId) return;
+    const key = draftKey(term, selectedStudentId);
+    const rec = scoresByStudentId.get(selectedStudentId);
+    setDraftsByKey((prev) => {
+      const base = prev[key] ?? buildDraftFromRecord(subjects, rec);
+      return {
+        ...prev,
+        [key]: {
+          ...base,
+          values: {
+            ...base.values,
+            [subjectId]: value,
+          },
+        },
+      };
+    });
+  }
+
+  function updateCurrentNotes(notes: string) {
+    if (!selectedStudentId) return;
+    const key = draftKey(term, selectedStudentId);
+    const rec = scoresByStudentId.get(selectedStudentId);
+    setDraftsByKey((prev) => {
+      const base = prev[key] ?? buildDraftFromRecord(subjects, rec);
+      return {
+        ...prev,
+        [key]: {
+          ...base,
+          notes,
+        },
+      };
+    });
   }
 
   async function handleAddStudent(e: React.FormEvent) {
@@ -314,51 +453,80 @@ export function ScoreEntryView({
     );
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!schoolClass || !selectedStudent) return;
+  async function handleSaveAll(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!schoolClass) return;
     if (isLockedForUser) {
       onToast('error', 'هذه الفترة معتمدة ومقفلة؛ لا يمكن تعديل الدرجات إلا من الإدارة.');
       return;
     }
 
-    const firstInvalid = subjects.find((s) => validationErrors[s.id]);
-    if (firstInvalid) {
-      const max = subjectMaxForTerm(firstInvalid, term);
-      onToast('error', `راجع درجة مادة "${firstInvalid.name}"؛ يجب أن تكون رقماً بين 0 و ${max}.`);
+    const { dirtyList } = dirtyStudentStatus;
+    if (dirtyList.length === 0) {
+      onToast('info', 'لا توجد تعديلات غير محفوظة لحفظها.');
       return;
     }
 
-    const numericValues: Record<string, number> = {};
-    for (const s of subjects) {
-      const raw = (draftValues[s.id] ?? '').trim();
-      if (raw !== '') {
-        numericValues[s.id] = Number(raw);
-      }
+    const firstInvalidEntry = dirtyList.find((d) => d.firstInvalidSubject);
+    if (firstInvalidEntry && firstInvalidEntry.firstInvalidSubject) {
+      const subj = firstInvalidEntry.firstInvalidSubject;
+      const max = subjectMaxForTerm(subj, term);
+      setEditingName(false);
+      setSelectedStudentId(firstInvalidEntry.student.id);
+      onToast(
+        'error',
+        `راجع درجة مادة "${subj.name}" للطالب "${firstInvalidEntry.student.name}"؛ يجب أن تكون بين 0 و ${max}.`,
+      );
+      return;
     }
+
+    const batchEntries = dirtyList.map((item) => {
+      const numericValues: Record<string, number> = {};
+      for (const s of subjects) {
+        const raw = (item.draft.values[s.id] ?? '').trim();
+        if (raw !== '') {
+          numericValues[s.id] = Number(raw);
+        }
+      }
+      return {
+        studentId: item.student.id,
+        values: numericValues,
+        notes: item.draft.notes,
+        existingRecord: item.existingRecord,
+      };
+    });
 
     setSaving(true);
     try {
-      const result = await saveStudentTermScore(
+      const result = await saveBatchStudentTermScores(
         schoolClass.id,
-        selectedStudent.id,
         term,
-        numericValues,
-        draftNotes,
+        batchEntries,
         staff,
-        existingRecord,
       );
+
+      // Clear only the saved draft keys for this term so any other term's drafts remain intact
+      const savedKeys = new Set(dirtyList.map((d) => draftKey(term, d.student.id)));
+      setDraftsByKey((prev) => {
+        const next = { ...prev };
+        for (const k of savedKeys) {
+          delete next[k];
+        }
+        return next;
+      });
+
+      const countLabel = formatStudentCount(result.count);
       void logAuditEvent(
         staff,
         'حفظ درجات',
-        `${schoolClass.name} — ${selectedStudent.name} (${termDisplayName(term)}): ${Object.keys(numericValues).length} مادة`,
+        `${schoolClass.name} — ${termDisplayName(term)}: حفظ درجات ${countLabel}`,
         schoolClass.id,
       );
       onToast(
         result.queuedOffline ? 'info' : 'success',
         result.queuedOffline
-          ? `تم حفظ درجات "${selectedStudent.name}" محلياً — ستتم المزامنة تلقائياً عند عودة الشبكة.`
-          : `تم حفظ درجات "${selectedStudent.name}" في ${termDisplayName(term)} بنجاح.`,
+          ? `تم حفظ درجات ${countLabel} محلياً — ستتم المزامنة تلقائياً عند عودة الشبكة.`
+          : `تم حفظ درجات ${countLabel} في ${termDisplayName(term)} بنجاح.`,
       );
     } catch (err) {
       onToast('error', getReadableFirestoreMessage(err, 'تعذر حفظ الدرجات.'));
@@ -379,342 +547,412 @@ export function ScoreEntryView({
     setSelectedStudentId(students[nextIdx].id);
   }
 
-  function handleResetDraft() {
-    const next: Record<string, string> = {};
-    for (const subj of subjects) {
-      const val = existingRecord?.values?.[subj.id];
-      next[subj.id] = typeof val === 'number' && Number.isFinite(val) ? String(val) : '';
-    }
-    setDraftValues(next);
-    setDraftNotes(existingRecord?.notes ?? '');
+  function handleResetCurrentDraft() {
+    if (!selectedStudentId) return;
+    const key = draftKey(term, selectedStudentId);
+    setDraftsByKey((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function handleResetAllDrafts() {
+    const prefix = `${term}::`;
+    setDraftsByKey((prev) => {
+      const next: Record<string, StudentDraft> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (!k.startsWith(prefix)) {
+          next[k] = v;
+        }
+      }
+      return next;
+    });
   }
 
   return (
-    <div className="grid lg:grid-cols-12 gap-6 items-start w-full min-w-0">
-      {/* Right column: Smart Student Selector + Inline Add Student */}
-      <div className="lg:col-span-4 min-w-0 bg-white border border-slate-200 rounded-xl p-4">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">قائمة الطلاب</h2>
-            <span className="text-xs text-slate-500 font-mono-num">
-              {summary.completeCount} / {summary.totalStudents} مكتمل
-            </span>
+    <div className="space-y-4 w-full min-w-0">
+      {dirtyCount > 0 && !isLockedForUser && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="text-sm font-semibold text-amber-900">
+            توجد تعديلات غير محفوظة لـ {formatStudentCount(dirtyCount)} في {termDisplayName(term)}
+            {dirtyStudentStatus.invalidIds.size > 0 && (
+              <span className="text-red-700 font-bold mr-2">
+                ({dirtyStudentStatus.invalidIds.size} بها درجات غير صالحة)
+              </span>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAddStudent((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-              showAddStudent
-                ? 'bg-slate-100 text-slate-700 border-slate-300'
-                : 'bg-[#173f7b]/5 text-[#173f7b] border-[#173f7b]/20 hover:bg-[#173f7b]/10'
-            }`}
-          >
-            {showAddStudent ? <X className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
-            <span>{showAddStudent ? 'إلغاء' : 'إضافة طالب'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleResetAllDrafts}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>تراجع عن الكل</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSaveAll()}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#173f7b] text-white text-xs font-semibold hover:bg-[#133364] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{saving ? 'جاري الحفظ...' : `حفظ جميع الدرجات (${dirtyCount})`}</span>
+            </button>
+          </div>
         </div>
+      )}
 
-        {showAddStudent && (
-          <form
-            onSubmit={handleAddStudent}
-            className="mb-3 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2"
-          >
-            <label htmlFor="quick_add_student" className="block text-xs font-semibold text-slate-700">
-              إضافة طالب جديد إلى {schoolClass.name}
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="quick_add_student"
-                type="text"
-                maxLength={MAX_LENGTHS.STUDENT_NAME}
-                value={newStudentName}
-                onChange={(e) => setNewStudentName(e.target.value)}
-                placeholder="الاسم الرباعي للطالب..."
-                className="flex-1 min-w-0 px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25"
-              />
-              <button
-                type="submit"
-                disabled={studentBusy}
-                className="px-3 py-1.5 rounded-lg bg-[#173f7b] text-white text-xs font-semibold hover:bg-[#133364] cursor-pointer disabled:opacity-60 whitespace-nowrap"
-              >
-                {studentBusy ? 'حفظ...' : 'إضافة'}
-              </button>
+      <div className="grid lg:grid-cols-12 gap-6 items-start w-full min-w-0">
+        {/* Right column: Smart Student Selector + Inline Add Student */}
+        <div className="lg:col-span-4 min-w-0 bg-white border border-slate-200 rounded-xl p-4">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">قائمة الطلاب</h2>
+              <span className="text-xs text-slate-500 font-mono-num">
+                {summary.completeCount} / {summary.totalStudents} مكتمل
+              </span>
             </div>
-          </form>
-        )}
+            <button
+              type="button"
+              onClick={() => setShowAddStudent((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                showAddStudent
+                  ? 'bg-slate-100 text-slate-700 border-slate-300'
+                  : 'bg-[#173f7b]/5 text-[#173f7b] border-[#173f7b]/20 hover:bg-[#173f7b]/10'
+              }`}
+            >
+              {showAddStudent ? <X className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
+              <span>{showAddStudent ? 'إلغاء' : 'إضافة طالب'}</span>
+            </button>
+          </div>
 
-        <div className="relative mb-3">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث باسم الطالب..."
-            className="w-full pr-9 pl-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25 focus:border-[#173f7b]"
-          />
-        </div>
-
-        <div className="divide-y divide-slate-100 max-h-[440px] overflow-y-auto border border-slate-100 rounded-lg">
-          {filteredStudents.length === 0 ? (
-            <div className="p-6 text-center text-sm text-slate-500">لا يوجد طلاب مطابقون للبحث.</div>
-          ) : (
-            filteredStudents.map((st) => {
-              const comp = summary.results.find((r) => r.student.id === st.id);
-              const isSelected = st.id === selectedStudentId;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => handleSelectStudent(st.id)}
-                  className={`w-full text-right px-3 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                    isSelected ? 'bg-[#173f7b] text-white' : 'hover:bg-slate-50 text-slate-800'
-                  }`}
-                >
-                  <div className="min-w-0 flex items-center gap-2">
-                    <span
-                      className={`text-xs font-mono-num w-6 shrink-0 ${
-                        isSelected ? 'text-slate-200' : 'text-slate-400'
-                      }`}
-                    >
-                      {(comp?.listIndex ?? 0) + 1}.
-                    </span>
-                    <span className="text-sm font-medium truncate">{st.name}</span>
-                  </div>
-                  <span
-                    className={`text-xs shrink-0 ${
-                      isSelected
-                        ? 'text-slate-100'
-                        : comp?.complete
-                          ? 'text-emerald-700'
-                          : 'text-amber-700'
-                    }`}
-                  >
-                    {comp?.complete ? `${comp.ratio.toFixed(0)}%` : 'ناقص'}
-                  </span>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {/* Left column: Score Entry Form */}
-      <div className="lg:col-span-8 min-w-0 bg-white border border-slate-200 rounded-xl p-6">
-        {selectedStudent && (
-          <form onSubmit={handleSave}>
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
-              <div>
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <span>{schoolClass.name}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{termDisplayName(term)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-num">قيد رقم {selectedIndex + 1}</span>
-                  {selectedComputed?.rank !== null && selectedComputed?.rank !== undefined && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-num">الترتيب الأكاديمي: {selectedComputed.rank}</span>
-                    </>
-                  )}
-                </div>
-                {editingName ? (
-                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <input
-                      type="text"
-                      maxLength={MAX_LENGTHS.STUDENT_NAME}
-                      value={editStudentName}
-                      onChange={(e) => setEditStudentName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          void handleSaveStudentName();
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault();
-                          setEditingName(false);
-                        }
-                      }}
-                      aria-label="تعديل اسم الطالب"
-                      className="px-3 py-1.5 text-base font-bold text-slate-900 border border-[#173f7b]/40 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25 w-full sm:w-auto sm:min-w-[220px] max-w-full"
-                    />
-                    <button
-                      type="button"
-                      disabled={studentBusy}
-                      onClick={() => void handleSaveStudentName()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer disabled:opacity-60"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>حفظ الاسم</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={studentBusy}
-                      onClick={() => setEditingName(false)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>إلغاء</span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 mt-1">
-                    <h2 className="text-xl font-bold text-slate-900">{selectedStudent.name}</h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditStudentName(selectedStudent.name);
-                        setEditingName(true);
-                      }}
-                      aria-label="تعديل اسم الطالب"
-                      title="تعديل اسم الطالب"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:text-[#173f7b] hover:bg-slate-50 cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>تعديل الاسم</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
+          {showAddStudent && (
+            <form
+              onSubmit={handleAddStudent}
+              className="mb-3 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2"
+            >
+              <label htmlFor="quick_add_student" className="block text-xs font-semibold text-slate-700">
+                إضافة طالب جديد إلى {schoolClass.name}
+              </label>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={selectedIndex <= 0}
-                  onClick={() => handleStep(-1)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                  <span>السابق</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedIndex >= students.length - 1}
-                  onClick={() => handleStep(1)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                >
-                  <span>التالي</span>
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {isLockedForUser ? (
-              <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800">
-                <Lock className="w-4 h-4 shrink-0" />
-                <span>هذه الفترة معتمدة ومقفلة ولا يمكن تعديل درجاتها إلا بعد فتحها من المدير.</span>
-              </div>
-            ) : isTermLocked ? (
-              <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
-                <Lock className="w-4 h-4 shrink-0" />
-                <span>تنبيه: هذه الفترة معتمدة (مقفلة للوكلاء والمرشدين)، ويمكنك التعديل بصفتك المدير.</span>
-              </div>
-            ) : null}
-
-            <div className="grid sm:grid-cols-2 gap-4 py-6">
-              {subjects.map((subj) => {
-                const max = subjectMaxForTerm(subj, term);
-                const pass = subjectPassMark(max);
-                const rawVal = draftValues[subj.id] ?? '';
-                const numVal = rawVal.trim() === '' ? null : Number(rawVal);
-                const invalid =
-                  rawVal.trim() !== '' && (!Number.isFinite(numVal) || numVal! < 0 || numVal! > max);
-
-                return (
-                  <div key={subj.id}>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label
-                        htmlFor={`score_${subj.id}`}
-                        className="text-sm font-semibold text-slate-800"
-                      >
-                        {subj.name}
-                      </label>
-                      <span className="text-xs text-slate-500 font-mono-num">
-                        الكاملة: {max} · النجاح: {pass}
-                      </span>
-                    </div>
-                    <input
-                      id={`score_${subj.id}`}
-                      type="number"
-                      step="0.5"
-                      min={0}
-                      max={max}
-                      disabled={isLockedForUser}
-                      value={rawVal}
-                      onChange={(e) =>
-                        setDraftValues((prev) => ({ ...prev, [subj.id]: e.target.value }))
-                      }
-                      placeholder={`أدخل درجة من 0 إلى ${max} (اختياري)`}
-                      className={`w-full px-3.5 py-2.5 text-sm font-mono-num border rounded-lg focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 ${
-                        invalid
-                          ? 'border-red-400 focus:ring-red-200 bg-red-50/40'
-                          : 'border-slate-200 focus:ring-[#173f7b]/25 focus:border-[#173f7b]'
-                      }`}
-                    />
-                    {invalid && (
-                      <p className="text-xs text-red-700 mt-1">
-                        الدرجة يجب أن تكون بين 0 و {max}.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="pb-5">
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="guide_notes" className="text-sm font-semibold text-slate-800">
-                  ملاحظات مرشد الصف (تظهر في الشهادة)
-                </label>
-                <span className="text-xs text-slate-400 font-mono-num">
-                  {draftNotes.length} / {MAX_LENGTHS.NOTES}
-                </span>
-              </div>
-              <textarea
-                id="guide_notes"
-                rows={2}
-                disabled={isLockedForUser}
-                maxLength={MAX_LENGTHS.NOTES}
-                value={draftNotes}
-                onChange={(e) => setDraftNotes(e.target.value)}
-                placeholder="ملاحظة اختيارية حول مستوى الطالب أو انضباطه..."
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25 focus:border-[#173f7b] disabled:bg-slate-100 disabled:text-slate-500"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
-              <div className="text-xs text-slate-500">
-                {isDirty ? (
-                  <span className="text-amber-700 font-medium">توجد تعديلات غير محفوظة</span>
-                ) : existingRecord?.updatedByName ? (
-                  <span>آخر حفظ بواسطة: {existingRecord.updatedByName}</span>
-                ) : (
-                  <span>يمكن حفظ بعض المواد وترك الباقي فارغاً؛ ترك الخانة فارغة يحذف درجتها.</span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-3">
-                {isDirty && !isLockedForUser && (
-                  <button
-                    type="button"
-                    onClick={handleResetDraft}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>تراجع</span>
-                  </button>
-                )}
+                <input
+                  id="quick_add_student"
+                  type="text"
+                  maxLength={MAX_LENGTHS.STUDENT_NAME}
+                  value={newStudentName}
+                  onChange={(e) => setNewStudentName(e.target.value)}
+                  placeholder="الاسم الرباعي للطالب..."
+                  className="flex-1 min-w-0 px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25"
+                />
                 <button
                   type="submit"
-                  disabled={saving || isLockedForUser}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#173f7b] text-white text-sm font-semibold hover:bg-[#133364] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  disabled={studentBusy}
+                  className="px-3 py-1.5 rounded-lg bg-[#173f7b] text-white text-xs font-semibold hover:bg-[#133364] cursor-pointer disabled:opacity-60 whitespace-nowrap"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>{saving ? 'جاري الحفظ...' : `حفظ درجات ${termDisplayName(term)}`}</span>
+                  {studentBusy ? 'حفظ...' : 'إضافة'}
                 </button>
               </div>
-            </div>
-          </form>
-        )}
+            </form>
+          )}
+
+          <div className="relative mb-3">
+            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث باسم الطالب..."
+              className="w-full pr-9 pl-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25 focus:border-[#173f7b]"
+            />
+          </div>
+
+          <div className="divide-y divide-slate-100 max-h-[440px] overflow-y-auto border border-slate-100 rounded-lg">
+            {filteredStudents.length === 0 ? (
+              <div className="p-6 text-center text-sm text-slate-500">لا يوجد طلاب مطابقون للبحث.</div>
+            ) : (
+              filteredStudents.map((st) => {
+                const comp = summary.results.find((r) => r.student.id === st.id);
+                const isSelected = st.id === selectedStudentId;
+                const isDirty = dirtyStudentStatus.dirtyIds.has(st.id);
+                const isInvalid = dirtyStudentStatus.invalidIds.has(st.id);
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => handleSelectStudent(st.id)}
+                    className={`w-full text-right px-3 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      isSelected ? 'bg-[#173f7b] text-white' : 'hover:bg-slate-50 text-slate-800'
+                    }`}
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span
+                        className={`text-xs font-mono-num w-6 shrink-0 ${
+                          isSelected ? 'text-slate-200' : 'text-slate-400'
+                        }`}
+                      >
+                        {(comp?.listIndex ?? 0) + 1}.
+                      </span>
+                      <span className="text-sm font-medium truncate">{st.name}</span>
+                    </div>
+                    <span
+                      className={`text-xs shrink-0 font-semibold ${
+                        isInvalid
+                          ? isSelected
+                            ? 'text-red-200'
+                            : 'text-red-700'
+                          : isDirty
+                            ? isSelected
+                              ? 'text-amber-200'
+                              : 'text-amber-700'
+                            : isSelected
+                              ? 'text-slate-100'
+                              : comp?.complete
+                                ? 'text-emerald-700 font-normal'
+                                : 'text-slate-500 font-normal'
+                      }`}
+                    >
+                      {isInvalid
+                        ? 'خطأ'
+                        : isDirty
+                          ? 'معدّل'
+                          : comp?.complete
+                            ? `${comp.ratio.toFixed(0)}%`
+                            : 'ناقص'}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Left column: Score Entry Form */}
+        <div className="lg:col-span-8 min-w-0 bg-white border border-slate-200 rounded-xl p-6">
+          {selectedStudent && (
+            <form onSubmit={(e) => void handleSaveAll(e)}>
+              <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                <div>
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <span>{schoolClass.name}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{termDisplayName(term)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-num">قيد رقم {selectedIndex + 1}</span>
+                    {selectedComputed?.rank !== null && selectedComputed?.rank !== undefined && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-num">الترتيب الأكاديمي: {selectedComputed.rank}</span>
+                      </>
+                    )}
+                  </div>
+                  {editingName ? (
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                      <input
+                        type="text"
+                        maxLength={MAX_LENGTHS.STUDENT_NAME}
+                        value={editStudentName}
+                        onChange={(e) => setEditStudentName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            void handleSaveStudentName();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingName(false);
+                          }
+                        }}
+                        aria-label="تعديل اسم الطالب"
+                        className="px-3 py-1.5 text-base font-bold text-slate-900 border border-[#173f7b]/40 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25 w-full sm:w-auto sm:min-w-[220px] max-w-full"
+                      />
+                      <button
+                        type="button"
+                        disabled={studentBusy}
+                        onClick={() => void handleSaveStudentName()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer disabled:opacity-60"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>حفظ الاسم</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={studentBusy}
+                        onClick={() => setEditingName(false)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>إلغاء</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 mt-1">
+                      <h2 className="text-xl font-bold text-slate-900">{selectedStudent.name}</h2>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditStudentName(selectedStudent.name);
+                          setEditingName(true);
+                        }}
+                        aria-label="تعديل اسم الطالب"
+                        title="تعديل اسم الطالب"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:text-[#173f7b] hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>تعديل الاسم</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={selectedIndex <= 0}
+                    onClick={() => handleStep(-1)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                    <span>السابق</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedIndex >= students.length - 1}
+                    onClick={() => handleStep(1)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>التالي</span>
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {isLockedForUser ? (
+                <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>هذه الفترة معتمدة ومقفلة ولا يمكن تعديل درجاتها إلا بعد فتحها من المدير.</span>
+                </div>
+              ) : isTermLocked ? (
+                <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>تنبيه: هذه الفترة معتمدة (مقفلة للوكلاء والمرشدين)، ويمكنك التعديل بصفتك المدير.</span>
+                </div>
+              ) : null}
+
+              <div className="grid sm:grid-cols-2 gap-4 py-6">
+                {subjects.map((subj) => {
+                  const max = subjectMaxForTerm(subj, term);
+                  const pass = subjectPassMark(max);
+                  const rawVal = currentDraft.values[subj.id] ?? '';
+                  const invalid = Boolean(validationErrors[subj.id]);
+
+                  return (
+                    <div key={subj.id}>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor={`score_${subj.id}`}
+                          className="text-sm font-semibold text-slate-800"
+                        >
+                          {subj.name}
+                        </label>
+                        <span className="text-xs text-slate-500 font-mono-num">
+                          الكاملة: {max} · النجاح: {pass}
+                        </span>
+                      </div>
+                      <input
+                        id={`score_${subj.id}`}
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={max}
+                        disabled={isLockedForUser}
+                        value={rawVal}
+                        onChange={(e) => updateCurrentScore(subj.id, e.target.value)}
+                        placeholder={`أدخل درجة من 0 إلى ${max} (اختياري)`}
+                        className={`w-full px-3.5 py-2.5 text-sm font-mono-num border rounded-lg focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 ${
+                          invalid
+                            ? 'border-red-400 focus:ring-red-200 bg-red-50/40'
+                            : 'border-slate-200 focus:ring-[#173f7b]/25 focus:border-[#173f7b]'
+                        }`}
+                      />
+                      {invalid && (
+                        <p className="text-xs text-red-700 mt-1">
+                          الدرجة يجب أن تكون بين 0 و {max}.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pb-5">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="guide_notes" className="text-sm font-semibold text-slate-800">
+                    ملاحظات مرشد الصف (تظهر في الشهادة)
+                  </label>
+                  <span className="text-xs text-slate-400 font-mono-num">
+                    {currentDraft.notes.length} / {MAX_LENGTHS.NOTES}
+                  </span>
+                </div>
+                <textarea
+                  id="guide_notes"
+                  rows={2}
+                  disabled={isLockedForUser}
+                  maxLength={MAX_LENGTHS.NOTES}
+                  value={currentDraft.notes}
+                  onChange={(e) => updateCurrentNotes(e.target.value)}
+                  placeholder="ملاحظة اختيارية حول مستوى الطالب أو انضباطه..."
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#173f7b]/25 focus:border-[#173f7b] disabled:bg-slate-100 disabled:text-slate-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                <div className="text-xs text-slate-500">
+                  {dirtyCount > 0 ? (
+                    <span className="text-amber-700 font-medium">
+                      {isCurrentDirty ? 'الطالب الحالي معدّل · ' : ''}
+                      إجمالي غير المحفوظ: {formatStudentCount(dirtyCount)}
+                    </span>
+                  ) : existingRecord?.updatedByName ? (
+                    <span>آخر حفظ بواسطة: {existingRecord.updatedByName}</span>
+                  ) : (
+                    <span>يمكنك التنقل وتسجيل درجات جميع الطلاب ثم الضغط على حفظ مرة واحدة.</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {isCurrentDirty && !isLockedForUser && (
+                    <button
+                      type="button"
+                      onClick={handleResetCurrentDraft}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>تراجع</span>
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={saving || isLockedForUser || dirtyCount === 0}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#173f7b] text-white text-sm font-semibold hover:bg-[#133364] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>
+                      {saving
+                        ? 'جاري الحفظ...'
+                        : dirtyCount > 0
+                          ? `حفظ جميع الدرجات (${dirtyCount})`
+                          : `حفظ درجات ${termDisplayName(term)}`}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );

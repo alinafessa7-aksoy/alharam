@@ -972,6 +972,91 @@ export async function saveStudentTermScore(
   }
 }
 
+export async function saveBatchStudentTermScores(
+  classId: string,
+  term: TermKey,
+  entries: Array<{
+    studentId: string;
+    values: Record<string, number>;
+    notes: string;
+    existingRecord?: ScoreRecord;
+  }>,
+  staff: StaffMember,
+  waitTimeoutMs = 4500,
+): Promise<{ count: number; queuedOffline: boolean }> {
+  if (!PATTERNS.ID.test(classId)) {
+    throw new Error('معرّف الصف غير صالح.');
+  }
+  if (!entries || entries.length === 0) {
+    return { count: 0, queuedOffline: false };
+  }
+
+  const actorName = cleanText(staff.displayName || staff.username || staff.email, MAX_LENGTHS.DISPLAY_NAME);
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+  for (const item of entries) {
+    if (!PATTERNS.ID.test(item.studentId)) continue;
+
+    const cleanValues: Record<string, number> = {};
+    const rawEntries = Object.entries(item.values || {});
+    if (rawEntries.length > MAX_LENGTHS.SCORE_VALUES) {
+      throw new Error('عدد المواد المدخلة يتجاوز الحد المسموح.');
+    }
+    for (const [subjId, rawVal] of rawEntries) {
+      if (!PATTERNS.ID.test(subjId) || subjId.length > MAX_LENGTHS.ID) continue;
+      if (typeof rawVal !== 'number' || !Number.isFinite(rawVal) || rawVal < 0 || rawVal > 1000) {
+        throw new Error('توجد درجة غير صالحة (يجب أن تكون بين 0 و 1000).');
+      }
+      cleanValues[subjId] = rawVal;
+    }
+
+    const scoreId = `${item.studentId}_${term}`;
+    const cleanNotes = cleanText(item.notes, MAX_LENGTHS.NOTES);
+
+    if (item.existingRecord) {
+      ops.push((batch) =>
+        batch.update(doc(db, 'classes', classId, 'scores', scoreId), {
+          values: cleanValues,
+          notes: cleanNotes,
+          updatedByUid: staff.uid,
+          updatedByName: actorName,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    } else {
+      ops.push((batch) =>
+        batch.set(doc(db, 'classes', classId, 'scores', scoreId), {
+          studentId: item.studentId,
+          term,
+          values: cleanValues,
+          notes: cleanNotes,
+          updatedByUid: staff.uid,
+          updatedByName: actorName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    }
+  }
+
+  if (ops.length === 0) {
+    return { count: 0, queuedOffline: false };
+  }
+
+  try {
+    let anyQueuedOffline = false;
+    for (let i = 0; i < ops.length; i += 300) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + 300).forEach((fn) => fn(batch));
+      const { queuedOffline } = await runFirestoreWrite(batch.commit(), waitTimeoutMs);
+      if (queuedOffline) anyQueuedOffline = true;
+    }
+    return { count: ops.length, queuedOffline: anyQueuedOffline };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `classes/${classId}/scores`);
+  }
+}
+
 export async function saveTeacherSubjectScores(
   classId: string,
   term: TermKey,
