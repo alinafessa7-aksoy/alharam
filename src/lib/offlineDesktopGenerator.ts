@@ -1679,7 +1679,7 @@ export function buildOfflineDesktopHtml(
           ? '<tr><td colspan="' + (subjects.length + 6) + '" style="padding:24px;color:#64748b;">لا يوجد طلاب في هذا الصف بعد.</td></tr>'
           : ranked.map(function (r) {
               return '<tr>' +
-                '<td style="font-weight:700;">' + (r.rank !== null ? toHindiDigits(r.rank) : '—') + '</td>' +
+                '<td style="font-weight:700;white-space:nowrap;">' + formatArabicRank(r.rank) + '</td>' +
                 '<td class="right" style="font-weight:700;">' + esc(r.student.name) + '</td>' +
                 r.rows.map(function (subRow) {
                   return '<td>' + (subRow.score !== null ? toHindiDigits(subRow.score) : '—') + '</td>';
@@ -2370,6 +2370,14 @@ export function buildOfflineDesktopHtml(
         return String(val).replace(/\d/g, function (d) { return HINDI_DIGITS[Number(d)]; });
       }
 
+      var ARABIC_ORDINAL_RANKS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
+      function formatArabicRank(rank) {
+        if (rank === null || rank === undefined || !isFinite(rank) || rank < 1) return '—';
+        var n = Math.floor(rank);
+        if (n >= 1 && n <= 10) return ARABIC_ORDINAL_RANKS[n - 1];
+        return toHindiDigits(n);
+      }
+
       function formatOfflineApprovalDate() {
         var d = new Date();
         var day = String(d.getDate()).padStart(2, '0');
@@ -2443,7 +2451,7 @@ export function buildOfflineDesktopHtml(
 
                 '<div style="display:flex;flex-direction:column;gap:10px;position:relative;z-index:1;">' +
                   '<div style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:700;">' +
-                    '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>الترتيب :</span><span style="color:#173f7b;">' + (item.rank !== null ? toHindiDigits(item.rank) : '—') + '</span></div>' +
+                    '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>الترتيب :</span><span style="color:#173f7b;">' + formatArabicRank(item.rank) + '</span></div>' +
                     '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>النسبة :</span><span style="color:#173f7b;">' + (item.complete ? toHindiDigits(item.ratio.toFixed(1) + '%') : '—') + '</span></div>' +
                     '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>التقدير :</span><span>' + esc(item.gradeLabel) + '</span></div>' +
                   '</div>' +
@@ -2568,7 +2576,7 @@ export function buildOfflineDesktopHtml(
                 '</tr></thead><tbody>' +
                 rankedList.map(function (r) {
                   return '<tr>' +
-                    '<td style="border:1px solid #cbd5e1;padding:5px;">' + (r.rank !== null ? toHindiDigits(r.rank) : '—') + '</td>' +
+                    '<td style="border:1px solid #cbd5e1;padding:5px;white-space:nowrap;">' + formatArabicRank(r.rank) + '</td>' +
                     '<td style="border:1px solid #cbd5e1;padding:5px;text-align:right;font-weight:600;">' + esc(r.student.name) + '</td>' +
                     r.rows.map(function (row) { return '<td style="border:1px solid #cbd5e1;padding:5px;">' + (row.score !== null ? toHindiDigits(row.score) : '—') + '</td>'; }).join('') +
                     '<td style="border:1px solid #cbd5e1;padding:5px;">' + toHindiDigits(r.sum + '/' + r.max) + '</td>' +

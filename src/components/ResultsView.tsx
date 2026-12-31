@@ -11,6 +11,7 @@ import {
 import { exportClassResultsToCsv, exportClassResultsToExcel } from '../lib/exporters';
 import {
   compareArabicNames,
+  formatArabicRank,
   normalizeArabicText,
   sortByAcademicRank,
   stageDisplayName,
@@ -428,8 +429,8 @@ export function ResultsView({
                 visibleResults.map((item) => {
                   return (
                     <tr key={item.student.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-2.5 px-3 font-bold text-slate-800">
-                        {item.rank !== null ? toHindiDigits(item.rank) : '—'}
+                      <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
+                        {formatArabicRank(item.rank)}
                       </td>
                       <td className="py-2.5 px-3 text-right font-medium text-slate-900">
                         {item.student.name}

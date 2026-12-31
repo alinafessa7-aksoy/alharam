@@ -1,6 +1,7 @@
 import { Briefcase, ClipboardPenLine } from 'lucide-react';
 import {
   compareArabicNames,
+  formatArabicRank,
   resolveHeaderForClass,
   sortByAcademicRank,
   subjectMaxForTerm,
@@ -500,7 +501,7 @@ function StudentCertificatePage({
                   {[
                     {
                       label: 'الترتيب :',
-                      value: item.rank !== null ? toHindiDigits(item.rank) : '—',
+                      value: formatArabicRank(item.rank),
                     },
                     {
                       label: 'النسبة :',
@@ -1652,8 +1653,8 @@ export function PrintViews({
           <tbody>
             {rankedResults.map((item) => (
               <tr key={item.student.id}>
-                <td className="border border-slate-300 py-1.5 px-1.5 font-semibold">
-                  {item.rank !== null ? toHindiDigits(item.rank) : '—'}
+                <td className="border border-slate-300 py-1.5 px-1.5 font-semibold whitespace-nowrap">
+                  {formatArabicRank(item.rank)}
                 </td>
                 <td className="border border-slate-300 py-1.5 px-2 text-right font-medium">
                   {item.student.name}

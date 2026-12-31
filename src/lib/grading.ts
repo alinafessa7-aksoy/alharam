@@ -106,6 +106,28 @@ export function toHindiDigits(value: string | number | null | undefined): string
   return String(value).replace(/\d/g, (d) => HINDI_DIGITS[Number(d)]);
 }
 
+const ARABIC_ORDINAL_RANKS = [
+  'الأول',
+  'الثاني',
+  'الثالث',
+  'الرابع',
+  'الخامس',
+  'السادس',
+  'السابع',
+  'الثامن',
+  'التاسع',
+  'العاشر',
+] as const;
+
+export function formatArabicRank(rank: number | null | undefined): string {
+  if (rank === null || rank === undefined || !Number.isFinite(rank) || rank < 1) return '—';
+  const intRank = Math.floor(rank);
+  if (intRank >= 1 && intRank <= 10) {
+    return ARABIC_ORDINAL_RANKS[intRank - 1];
+  }
+  return toHindiDigits(intRank);
+}
+
 export const SCHOOL_PRINCIPAL_NAME = 'سلمى أحمد حمدالسيد';
 
 export function resolveHeaderForClass(

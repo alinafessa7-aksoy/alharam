@@ -1,6 +1,12 @@
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
-import { resolveHeaderForClass, sortByAcademicRank, termDisplayName, toHindiDigits } from './grading';
+import {
+  formatArabicRank,
+  resolveHeaderForClass,
+  sortByAcademicRank,
+  termDisplayName,
+  toHindiDigits,
+} from './grading';
 import type {
   ClassTermSummary,
   ComputedStudentResult,
@@ -199,7 +205,7 @@ function buildStudentCertificatePagesHtml(
 
               <div style="flex:0 0 185px;width:185px;min-width:0;display:flex;flex-direction:column;gap:14px;padding-top:8px;">
                 <div style="display:flex;flex-direction:column;gap:10px;background:#f1f2f4;border-radius:20px;padding:20px 11px;">
-                  ${metricStrip('الترتيب :', item.rank !== null ? toHindiDigits(item.rank) : '—')}
+                  ${metricStrip('الترتيب :', formatArabicRank(item.rank))}
                   ${metricStrip('النسبة :', item.complete ? toHindiDigits(`${item.ratio.toFixed(1)}%`) : '—')}
                   ${metricStrip('التقدير :', item.gradeLabel)}
                 </div>
@@ -321,7 +327,7 @@ function buildClassSheetHtml(
     .map(
       (item) => `
       <tr>
-        <td style="border:1px solid #cbd5e1;padding:6px 5px;font-weight:600;">${item.rank !== null ? escapeHtml(toHindiDigits(item.rank)) : '—'}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px 5px;font-weight:600;white-space:nowrap;">${escapeHtml(formatArabicRank(item.rank))}</td>
         <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:right;font-weight:600;">${escapeHtml(item.student.name)}</td>
         ${item.rows
           .map(
