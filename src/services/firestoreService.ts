@@ -20,6 +20,8 @@ import {
   auth,
   db,
   handleFirestoreError,
+  isFirestoreAssertionError,
+  notifyFirestoreClientCrash,
   OperationType,
   runFirestoreWrite,
 } from '../lib/firebase';
@@ -47,6 +49,14 @@ import {
   type TermKey,
   type TermLock,
 } from '../types/school';
+
+function handleListenerError(error: unknown, operationType: OperationType, path: string): void {
+  if (isFirestoreAssertionError(error)) {
+    notifyFirestoreClientCrash(error);
+    return;
+  }
+  handleFirestoreError(error, operationType, path);
+}
 
 export function makeSafeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -350,7 +360,7 @@ export function subscribeSchoolSettings(
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, 'schoolSettings/main');
+      handleListenerError(error, OperationType.GET, 'schoolSettings/main');
     },
   );
 }
@@ -409,7 +419,7 @@ export function subscribeClassesForAdmin(
       onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SchoolClass, 'id'>) })));
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'classes');
+      handleListenerError(error, OperationType.LIST, 'classes');
     },
   );
 }
@@ -424,11 +434,13 @@ export function subscribeClassesForGuide(
     return () => {};
   }
 
+  let disposed = false;
   const classMap = new Map<string, SchoolClass>();
   const unsubscribes: Unsubscribe[] = safeIds.map((classId) =>
     onSnapshot(
       doc(db, 'classes', classId),
       (snap) => {
+        if (disposed) return;
         if (snap.exists()) {
           classMap.set(classId, { id: snap.id, ...(snap.data() as Omit<SchoolClass, 'id'>) });
         } else {
@@ -438,12 +450,14 @@ export function subscribeClassesForGuide(
         onData(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `classes/${classId}`);
+        if (disposed) return;
+        handleListenerError(error, OperationType.GET, `classes/${classId}`);
       },
     ),
   );
 
   return () => {
+    disposed = true;
     unsubscribes.forEach((u) => u());
   };
 }
@@ -455,6 +469,7 @@ export function subscribeClassBundle(
   onScores: (scores: ScoreRecord[]) => void,
   onLocks: (locks: Record<TermKey, TermLock | null>) => void,
 ): Unsubscribe {
+  let disposed = false;
   const subjQ = query(collection(db, 'classes', classId, 'subjects'), orderBy('order', 'asc'), limit(50));
   const studQ = query(collection(db, 'classes', classId, 'students'), orderBy('order', 'asc'), limit(200));
   const scoreQ = query(collection(db, 'classes', classId, 'scores'), limit(400));
@@ -462,6 +477,7 @@ export function subscribeClassBundle(
 
   const pendingFlags = { subj: false, stud: false, score: false, lock: false };
   const publishPending = () => {
+    if (disposed) return;
     setServerPendingWrites(
       pendingFlags.subj || pendingFlags.stud || pendingFlags.score || pendingFlags.lock,
     );
@@ -471,16 +487,21 @@ export function subscribeClassBundle(
     subjQ,
     { includeMetadataChanges: true },
     (snap) => {
+      if (disposed) return;
       pendingFlags.subj = snap.metadata.hasPendingWrites;
       publishPending();
       onSubjects(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Subject, 'id'>) })));
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, `classes/${classId}/subjects`),
+    (error) => {
+      if (disposed) return;
+      handleListenerError(error, OperationType.LIST, `classes/${classId}/subjects`);
+    },
   );
   const u2 = onSnapshot(
     studQ,
     { includeMetadataChanges: true },
     (snap) => {
+      if (disposed) return;
       pendingFlags.stud = snap.metadata.hasPendingWrites;
       publishPending();
       const list = snap.docs
@@ -488,22 +509,30 @@ export function subscribeClassBundle(
         .sort((a, b) => compareArabicNames(a.name, b.name));
       onStudents(list);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, `classes/${classId}/students`),
+    (error) => {
+      if (disposed) return;
+      handleListenerError(error, OperationType.LIST, `classes/${classId}/students`);
+    },
   );
   const u3 = onSnapshot(
     scoreQ,
     { includeMetadataChanges: true },
     (snap) => {
+      if (disposed) return;
       pendingFlags.score = snap.metadata.hasPendingWrites;
       publishPending();
       onScores(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ScoreRecord, 'id'>) })));
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, `classes/${classId}/scores`),
+    (error) => {
+      if (disposed) return;
+      handleListenerError(error, OperationType.LIST, `classes/${classId}/scores`);
+    },
   );
   const u4 = onSnapshot(
     lockQ,
     { includeMetadataChanges: true },
     (snap) => {
+      if (disposed) return;
       pendingFlags.lock = snap.metadata.hasPendingWrites;
       publishPending();
       const result: Record<TermKey, TermLock | null> = { first: null, last: null };
@@ -514,10 +543,15 @@ export function subscribeClassBundle(
       }
       onLocks(result);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, `classes/${classId}/termLocks`),
+    (error) => {
+      if (disposed) return;
+      handleListenerError(error, OperationType.LIST, `classes/${classId}/termLocks`);
+    },
   );
 
   return () => {
+    disposed = true;
+    setServerPendingWrites(false);
     u1();
     u2();
     u3();
@@ -554,7 +588,7 @@ export function subscribeStaffAccounts(onData: (accounts: StaffAccount[]) => voi
       onData(list);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'staffAccounts');
+      handleListenerError(error, OperationType.LIST, 'staffAccounts');
     },
   );
 }
@@ -567,7 +601,7 @@ export function subscribeAuditLogs(onData: (logs: AuditLogEntry[]) => void): Uns
       onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AuditLogEntry, 'id'>) })));
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'auditLogs');
+      handleListenerError(error, OperationType.LIST, 'auditLogs');
     },
   );
 }

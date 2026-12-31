@@ -1,6 +1,6 @@
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
-import { resolveHeaderForClass, sortByAcademicRank, termDisplayName } from './grading';
+import { resolveHeaderForClass, sortByAcademicRank, termDisplayName, toHindiDigits } from './grading';
 import type {
   ClassTermSummary,
   ComputedStudentResult,
@@ -101,21 +101,18 @@ function buildStudentCertificatePagesHtml(
       return `
       <tr style="background:${rowBg};">
         <td style="width:38%;padding:${cellPadY} 8px;font-weight:bold;color:#000000;text-align:center;vertical-align:middle;border-left:1.5px solid #000000;border-bottom:${borderBottom};box-sizing:border-box;">${escapeHtml(r.subjectName)}</td>
-        <td style="width:21%;padding:${cellPadY} 6px;font-weight:600;color:#000000;text-align:center;vertical-align:middle;border-left:1.5px solid #000000;border-bottom:${borderBottom};box-sizing:border-box;">${escapeHtml(r.max)}</td>
-        <td style="width:20%;padding:${cellPadY} 6px;font-weight:600;color:#000000;text-align:center;vertical-align:middle;border-left:1.5px solid #000000;border-bottom:${borderBottom};box-sizing:border-box;">${escapeHtml(r.passMark)}</td>
-        <td style="width:21%;padding:${cellPadY} 6px;font-weight:bold;color:${scoreColor};text-align:center;vertical-align:middle;border-bottom:${borderBottom};box-sizing:border-box;">${r.score !== null ? escapeHtml(r.score) : '—'}</td>
+        <td style="width:21%;padding:${cellPadY} 6px;font-weight:600;color:#000000;text-align:center;vertical-align:middle;border-left:1.5px solid #000000;border-bottom:${borderBottom};box-sizing:border-box;">${escapeHtml(toHindiDigits(r.max))}</td>
+        <td style="width:20%;padding:${cellPadY} 6px;font-weight:600;color:#000000;text-align:center;vertical-align:middle;border-left:1.5px solid #000000;border-bottom:${borderBottom};box-sizing:border-box;">${escapeHtml(toHindiDigits(r.passMark))}</td>
+        <td style="width:21%;padding:${cellPadY} 6px;font-weight:bold;color:${scoreColor};text-align:center;vertical-align:middle;border-bottom:${borderBottom};box-sizing:border-box;">${r.score !== null ? escapeHtml(toHindiDigits(r.score)) : '—'}</td>
       </tr>
     `;
     })
     .join('');
 
-  const statusTone =
-    item.statusKind === 'pass' ? '#065f46' : item.statusKind === 'fail' ? '#991b1b' : '#111111';
-
-  const metricStrip = (label: string, value: string, color = '#0f172a') => `
+  const metricStrip = (label: string, value: string) => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:#b9bdc3;border-radius:5px;padding:7px 9px;font-size:11.5px;font-weight:bold;color:#000000;">
       <span style="flex-shrink:0;">${escapeHtml(label)}</span>
-      <span style="flex:1;text-align:center;border-bottom:1px dotted #374151;padding-bottom:2px;color:${color};">${escapeHtml(value)}</span>
+      <span style="flex:1;text-align:center;border-bottom:1px dotted #374151;padding-bottom:2px;color:#0f172a;">${escapeHtml(value)}</span>
     </div>
   `;
 
@@ -146,7 +143,7 @@ function buildStudentCertificatePagesHtml(
                   <span style="display:inline-block;font-size:22px;font-weight:800;color:#000000;border-bottom:2.5px solid #000000;padding:0 8px 2px 8px;line-height:1.3;">${escapeHtml(header.schoolName)}</span>
                 </div>
                 <div style="font-size:15.5px;font-weight:bold;margin-top:6px;color:#111111;">
-                  نتيجة ${escapeHtml(termLabel)} ${escapeHtml(settings.academicYear)}
+                  نتيجة ${escapeHtml(termLabel)} ${escapeHtml(toHindiDigits(settings.academicYear))}
                 </div>
               </div>
               <div style="display:flex;justify-content:center;">
@@ -192,9 +189,9 @@ function buildStudentCertificatePagesHtml(
                   <tbody>
                     <tr style="font-weight:bold;color:#000000;">
                       <th style="width:38%;padding:9px 6px;text-align:center;vertical-align:middle;background:#c0c4ca;border-left:1.5px solid #000000;box-sizing:border-box;">المجموع</th>
-                      <td style="width:21%;padding:9px 6px;text-align:center;vertical-align:middle;background:#ffffff;border-left:1.5px solid #000000;box-sizing:border-box;">${escapeHtml(item.max)}</td>
-                      <td style="width:20%;padding:9px 6px;text-align:center;vertical-align:middle;background:#ffffff;border-left:1.5px solid #000000;box-sizing:border-box;">${escapeHtml(totalPass)}</td>
-                      <td style="width:21%;padding:9px 6px;text-align:center;vertical-align:middle;background:#ffffff;box-sizing:border-box;">${escapeHtml(item.sum)}</td>
+                      <td style="width:21%;padding:9px 6px;text-align:center;vertical-align:middle;background:#ffffff;border-left:1.5px solid #000000;box-sizing:border-box;">${escapeHtml(toHindiDigits(item.max))}</td>
+                      <td style="width:20%;padding:9px 6px;text-align:center;vertical-align:middle;background:#ffffff;border-left:1.5px solid #000000;box-sizing:border-box;">${escapeHtml(toHindiDigits(totalPass))}</td>
+                      <td style="width:21%;padding:9px 6px;text-align:center;vertical-align:middle;background:#ffffff;box-sizing:border-box;">${escapeHtml(toHindiDigits(item.sum))}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -202,10 +199,9 @@ function buildStudentCertificatePagesHtml(
 
               <div style="flex:0 0 185px;width:185px;min-width:0;display:flex;flex-direction:column;gap:14px;padding-top:8px;">
                 <div style="display:flex;flex-direction:column;gap:10px;background:#f1f2f4;border-radius:20px;padding:20px 11px;">
-                  ${metricStrip('الترتيب :', item.rank !== null ? String(item.rank) : '—')}
-                  ${metricStrip('النسبة :', item.complete ? `${item.ratio.toFixed(1)}%` : '—')}
+                  ${metricStrip('الترتيب :', item.rank !== null ? toHindiDigits(item.rank) : '—')}
+                  ${metricStrip('النسبة :', item.complete ? toHindiDigits(`${item.ratio.toFixed(1)}%`) : '—')}
                   ${metricStrip('التقدير :', item.gradeLabel)}
-                  ${metricStrip('النتيجة :', item.statusLabel, statusTone)}
                 </div>
 
                 <div style="flex:1;display:flex;flex-direction:column;background:#f1f2f4;border-radius:20px;padding:16px 14px 18px 14px;min-height:190px;">
@@ -241,7 +237,7 @@ function buildStudentCertificatePagesHtml(
               </div>
             </div>
             <div style="text-align:center;font-size:10.5px;font-weight:600;color:#475569;margin-top:10px;">
-              تاريخ اعتماد النتيجة : ${escapeHtml(approvalDateText)}
+              تاريخ اعتماد النتيجة : ${escapeHtml(toHindiDigits(approvalDateText))}
             </div>
           </div>
         </div>
@@ -293,9 +289,9 @@ function buildStudentCertificatePagesHtml(
 
         <div style="position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-bottom:8px;">
           <img src="${escapeHtml(logoUrl)}" alt="شعار المدرسة" style="width:148px;height:148px;object-fit:contain;margin-bottom:8px;" />
-          <div style="font-size:16px;font-weight:800;color:#000000;">${escapeHtml(yearLabel)}</div>
+          <div style="font-size:16px;font-weight:800;color:#000000;">${escapeHtml(toHindiDigits(yearLabel))}</div>
           <div style="font-size:11.5px;font-weight:600;color:#475569;margin-top:4px;">
-            تاريخ اعتماد النتيجة : ${escapeHtml(approvalDateText)}
+            تاريخ اعتماد النتيجة : ${escapeHtml(toHindiDigits(approvalDateText))}
           </div>
         </div>
       </div>
@@ -325,18 +321,17 @@ function buildClassSheetHtml(
     .map(
       (item) => `
       <tr>
-        <td style="border:1px solid #cbd5e1;padding:6px 5px;font-weight:600;">${item.rank !== null ? escapeHtml(item.rank) : '—'}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px 5px;font-weight:600;">${item.rank !== null ? escapeHtml(toHindiDigits(item.rank)) : '—'}</td>
         <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:right;font-weight:600;">${escapeHtml(item.student.name)}</td>
         ${item.rows
           .map(
             (r) =>
-              `<td style="border:1px solid #cbd5e1;padding:6px 5px;">${r.score !== null ? escapeHtml(r.score) : '—'}</td>`,
+              `<td style="border:1px solid #cbd5e1;padding:6px 5px;">${r.score !== null ? escapeHtml(toHindiDigits(r.score)) : '—'}</td>`,
           )
           .join('')}
-        <td style="border:1px solid #cbd5e1;padding:6px 5px;">${escapeHtml(item.sum)}/${escapeHtml(item.max)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px 5px;">${item.complete ? escapeHtml(`${item.ratio.toFixed(1)}%`) : 'غير مكتمل'}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px 5px;">${escapeHtml(toHindiDigits(`${item.sum}/${item.max}`))}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px 5px;">${item.complete ? escapeHtml(toHindiDigits(`${item.ratio.toFixed(1)}%`)) : 'غير مكتمل'}</td>
         <td style="border:1px solid #cbd5e1;padding:6px 5px;">${escapeHtml(item.gradeLabel)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px 5px;">${escapeHtml(item.statusLabel)}</td>
       </tr>
     `,
     )
@@ -347,10 +342,10 @@ function buildClassSheetHtml(
       (avg) => `
       <tr>
         <td style="border:1px solid #cbd5e1;padding:5px 8px;text-align:right;">${escapeHtml(avg.subjectName)}</td>
-        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${avg.average !== null ? escapeHtml(avg.average.toFixed(2)) : '—'}</td>
-        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${escapeHtml(avg.max)}</td>
-        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${avg.averageRatio !== null ? escapeHtml(`${avg.averageRatio.toFixed(1)}%`) : '—'}</td>
-        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${escapeHtml(`${avg.gradedCount} من ${avg.totalStudents}`)}</td>
+        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${avg.average !== null ? escapeHtml(toHindiDigits(avg.average.toFixed(2))) : '—'}</td>
+        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${escapeHtml(toHindiDigits(avg.max))}</td>
+        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${avg.averageRatio !== null ? escapeHtml(toHindiDigits(`${avg.averageRatio.toFixed(1)}%`)) : '—'}</td>
+        <td style="border:1px solid #cbd5e1;padding:5px 8px;">${escapeHtml(toHindiDigits(`${avg.gradedCount} من ${avg.totalStudents}`))}</td>
       </tr>
     `,
     )
@@ -368,8 +363,8 @@ function buildClassSheetHtml(
 
       <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:10px;">
         <span>الصف: ${escapeHtml(schoolClass.name)}</span>
-        <span>العام الدراسي: ${escapeHtml(settings.academicYear)}</span>
-        <span>عدد الطلاب: ${escapeHtml(summary.totalStudents)}</span>
+        <span>العام الدراسي: ${escapeHtml(toHindiDigits(settings.academicYear))}</span>
+        <span>عدد الطلاب: ${escapeHtml(toHindiDigits(summary.totalStudents))}</span>
       </div>
 
       <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11px;margin-bottom:16px;">
@@ -381,7 +376,6 @@ function buildClassSheetHtml(
             <th style="border:1px solid #94a3b8;padding:6px 5px;">المجموع</th>
             <th style="border:1px solid #94a3b8;padding:6px 5px;">النسبة</th>
             <th style="border:1px solid #94a3b8;padding:6px 5px;">التقدير</th>
-            <th style="border:1px solid #94a3b8;padding:6px 5px;">النتيجة</th>
           </tr>
         </thead>
         <tbody>

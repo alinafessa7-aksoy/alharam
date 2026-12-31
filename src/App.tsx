@@ -33,6 +33,9 @@ import {
   flushPendingWritesToServer,
   getReadableFirestoreMessage,
   googleProvider,
+  isFirestoreAssertionError,
+  notifyFirestoreClientCrash,
+  subscribeFirestoreCrash,
   syncFirestoreNetworkState,
   testConnection,
 } from './lib/firebase';
@@ -140,7 +143,23 @@ export default function App() {
   const [offlineSyncOpen, setOfflineSyncOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintTarget>(null);
+  const [firestoreCrashed, setFirestoreCrashed] = useState(false);
   const staffSignInPendingRef = useRef(false);
+
+  useEffect(() => {
+    const unsubCrash = subscribeFirestoreCrash(setFirestoreCrashed);
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (isFirestoreAssertionError(event.reason)) {
+        event.preventDefault();
+        notifyFirestoreClientCrash(event.reason);
+      }
+    };
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      unsubCrash();
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, []);
 
   const pushToast = useCallback((kind: 'success' | 'error' | 'info', text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -158,30 +177,37 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Verify Firestore connectivity on startup & continuously auto-sync pending writes
+  // Verify Firestore connectivity on startup & continuously auto-sync pending writes (serialized)
   useEffect(() => {
     let active = true;
+    let probeInFlight = false;
     let lastResumeSyncAt = 0;
 
-    const runProbe = async (force = false, runConnectionTest = true) => {
-      const online = typeof navigator === 'undefined' ? true : navigator.onLine;
-      setOnlineStatus(online);
-      await syncFirestoreNetworkState(online);
-      if (online && hasPendingOfflineWrites()) {
-        const synced = await flushPendingWritesToServer();
-        if (active && synced) {
-          pushToast('success', 'تمت المزامنة التلقائية لجميع التعديلات المحفوظة محلياً.');
+    const runProbe = async (runConnectionTest = false) => {
+      if (probeInFlight) return;
+      probeInFlight = true;
+      try {
+        const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+        setOnlineStatus(online);
+        await syncFirestoreNetworkState(online);
+        if (online && hasPendingOfflineWrites()) {
+          const synced = await flushPendingWritesToServer();
+          if (active && synced) {
+            pushToast('success', 'تمت المزامنة التلقائية لجميع التعديلات المحفوظة محلياً.');
+          }
         }
-      }
-      if (runConnectionTest) {
-        await testConnection(force);
+        if (runConnectionTest && online) {
+          await testConnection(false);
+        }
+      } finally {
+        probeInFlight = false;
       }
     };
 
-    void runProbe(false, true);
+    void runProbe(true);
 
     const handleOnline = () => {
-      void runProbe(true, true);
+      void runProbe(false);
     };
     const handleOffline = () => {
       setOnlineStatus(false);
@@ -190,10 +216,10 @@ export default function App() {
     const handleResume = () => {
       if (document.visibilityState === 'hidden') return;
       const now = Date.now();
-      if (now - lastResumeSyncAt < 2000) return;
+      if (now - lastResumeSyncAt < 5000) return;
       lastResumeSyncAt = now;
       if (navigator.onLine) {
-        void runProbe(false, false);
+        void runProbe(false);
       }
     };
 
@@ -269,21 +295,31 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  const sessionStatus = session.status;
+  const sessionUid = session.status === 'authorized' ? session.staff.uid : '';
+  const sessionRole = session.status === 'authorized' ? session.staff.role : '';
+  const sessionAssignedClassesKey =
+    session.status === 'authorized' ? session.assignedClassIds.join(',') : '';
+
   // Subscribe to school settings, classes, staffAccounts, and auditLogs when authorized
+  // Using primitive dependencies prevents tearing down and recreating listeners on identical session updates
   useEffect(() => {
-    if (session.status !== 'authorized') return;
+    if (sessionStatus !== 'authorized' || !sessionUid) return;
 
     const unsubSettings = subscribeSchoolSettings(setSettings);
     let unsubClasses: () => void = () => {};
     let unsubAccounts: () => void = () => {};
     let unsubLogs: () => void = () => {};
 
-    if (session.staff.role === 'admin' || session.staff.role === 'deputy') {
+    if (sessionRole === 'admin' || sessionRole === 'deputy') {
       unsubClasses = subscribeClassesForAdmin(setClasses);
       unsubAccounts = subscribeStaffAccounts(setStaffAccounts);
       unsubLogs = subscribeAuditLogs(setAuditLogs);
     } else {
-      unsubClasses = subscribeClassesForGuide(session.assignedClassIds, setClasses);
+      const assignedIds = sessionAssignedClassesKey
+        ? sessionAssignedClassesKey.split(',').filter(Boolean)
+        : [];
+      unsubClasses = subscribeClassesForGuide(assignedIds, setClasses);
       setStaffAccounts([]);
       setAuditLogs([]);
     }
@@ -294,7 +330,7 @@ export default function App() {
       unsubAccounts();
       unsubLogs();
     };
-  }, [session]);
+  }, [sessionStatus, sessionUid, sessionRole, sessionAssignedClassesKey]);
 
   // Keep selectedClassId valid across real-time updates
   useEffect(() => {
@@ -940,6 +976,20 @@ export default function App() {
           />
         )}
         <OfflineIndicator />
+        {firestoreCrashed && (
+          <div className="no-print fixed inset-x-4 bottom-4 z-[60] mx-auto max-w-lg rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 shadow-lg flex flex-wrap items-center justify-between gap-3">
+            <span className="font-semibold">
+              توقفت جلسة الاتصال بقاعدة البيانات مؤقتاً بسبب تذبذب الشبكة.
+            </span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="shrink-0 rounded-lg bg-red-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-red-800 cursor-pointer transition-colors"
+            >
+              تحديث الصفحة الآن
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Printable Official A4 Views (hidden on screen, rendered cleanly for window.print()) */}

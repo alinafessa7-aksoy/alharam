@@ -72,8 +72,47 @@ function createFirestoreClient(): Firestore {
 export const db = createFirestoreClient();
 
 let syncInFlight: Promise<boolean> | null = null;
+let verifyInFlight: Promise<CloudSyncResult> | null = null;
+let enableNetworkInFlight: Promise<void> | null = null;
+let testConnectionInFlight: Promise<boolean> | null = null;
+let lastEnableNetworkAt = 0;
 let retryTimerId: number | null = null;
 let retryAttempt = 0;
+let firestoreClientCrashed = false;
+const crashListeners = new Set<(crashed: boolean) => void>();
+
+export function isFirestoreAssertionError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  return (
+    raw.includes('INTERNAL ASSERTION FAILED') ||
+    raw.includes('ID: b815') ||
+    raw.includes('ID: ca9') ||
+    raw.includes('ID: ve9')
+  );
+}
+
+export function isFirestoreClientCrashed(): boolean {
+  return firestoreClientCrashed;
+}
+
+export function subscribeFirestoreCrash(listener: (crashed: boolean) => void): () => void {
+  crashListeners.add(listener);
+  if (firestoreClientCrashed) {
+    listener(true);
+  }
+  return () => {
+    crashListeners.delete(listener);
+  };
+}
+
+export function notifyFirestoreClientCrash(err: unknown): void {
+  if (!isFirestoreAssertionError(err)) return;
+  if (firestoreClientCrashed) return;
+  firestoreClientCrashed = true;
+  cancelPendingSyncRetry();
+  setSyncStatus('idle');
+  crashListeners.forEach((fn) => fn(true));
+}
 
 export function cancelPendingSyncRetry(): void {
   if (retryTimerId !== null && typeof window !== 'undefined') {
@@ -85,14 +124,15 @@ export function cancelPendingSyncRetry(): void {
 
 export function schedulePendingSyncRetry(): void {
   if (typeof window === 'undefined') return;
+  if (firestoreClientCrashed) return;
   if (isDeviceOffline() || !hasPendingOfflineWrites()) return;
-  if (retryTimerId !== null || syncInFlight) return;
+  if (retryTimerId !== null || syncInFlight || verifyInFlight) return;
 
   const delayMs = Math.min(30_000, 3_000 * Math.pow(2, retryAttempt));
   retryAttempt = Math.min(retryAttempt + 1, 4);
   retryTimerId = window.setTimeout(() => {
     retryTimerId = null;
-    if (!isDeviceOffline() && hasPendingOfflineWrites()) {
+    if (!firestoreClientCrashed && !isDeviceOffline() && hasPendingOfflineWrites()) {
       void flushPendingWritesToServer();
     }
   }, delayMs);
@@ -104,24 +144,47 @@ export function isDeviceOffline(): boolean {
 
 export type CloudSyncResult = {
   ok: boolean;
-  code?: 'offline' | 'auth' | 'permission' | 'timeout' | 'unreachable' | 'unknown';
+  code?: 'offline' | 'auth' | 'permission' | 'timeout' | 'unreachable' | 'crashed' | 'unknown';
   message?: string;
 };
+
+const ENABLE_NETWORK_COOLDOWN_MS = 15_000;
+const CRASH_USER_MESSAGE =
+  'توقفت جلسة الاتصال بقاعدة البيانات مؤقتاً بسبب تذبذب الشبكة — يرجى تحديث الصفحة الآن ثم إعادة المحاولة.';
 
 export async function syncFirestoreNetworkState(
   online: boolean,
   forceEnable = false,
 ): Promise<void> {
   setOnlineStatus(online);
+  if (firestoreClientCrashed) {
+    cancelPendingSyncRetry();
+    return;
+  }
   try {
     if (!online) {
       cancelPendingSyncRetry();
       // Do not call disableNetwork(db) on transient offline events — Firestore queues locally
       // and reconnects much more reliably without tearing down its active transport channel.
     } else if (forceEnable) {
-      await enableNetwork(db);
+      const now = Date.now();
+      if (enableNetworkInFlight) {
+        await enableNetworkInFlight;
+        return;
+      }
+      if (now - lastEnableNetworkAt < ENABLE_NETWORK_COOLDOWN_MS) {
+        return;
+      }
+      lastEnableNetworkAt = now;
+      enableNetworkInFlight = enableNetwork(db).finally(() => {
+        enableNetworkInFlight = null;
+      });
+      await enableNetworkInFlight;
     }
-  } catch {
+  } catch (err) {
+    if (isFirestoreAssertionError(err)) {
+      notifyFirestoreClientCrash(err);
+    }
     // Ignore transient network state toggle errors
   }
 }
@@ -179,9 +242,16 @@ async function probeFirestoreRest(
 
 /**
  * Verifies live reachability with Firestore and waits for all queued offline writes
- * to finish uploading to the server. Returns a clear diagnostic result on failure.
+ * to finish uploading to the server. Single-flight: concurrent calls share one request.
  */
 export async function verifyCloudSync(timeoutMs = 20_000): Promise<CloudSyncResult> {
+  if (firestoreClientCrashed) {
+    return {
+      ok: false,
+      code: 'crashed',
+      message: CRASH_USER_MESSAGE,
+    };
+  }
   if (isDeviceOffline()) {
     cancelPendingSyncRetry();
     setOnlineStatus(false);
@@ -192,8 +262,9 @@ export async function verifyCloudSync(timeoutMs = 20_000): Promise<CloudSyncResu
     };
   }
 
-  if (syncInFlight) {
-    await syncInFlight.catch(() => false);
+  // True single-flight: return the active verification promise instead of firing overlapping requests
+  if (verifyInFlight) {
+    return verifyInFlight;
   }
 
   if (retryTimerId !== null && typeof window !== 'undefined') {
@@ -201,82 +272,102 @@ export async function verifyCloudSync(timeoutMs = 20_000): Promise<CloudSyncResu
     retryTimerId = null;
   }
 
-  let outcome: CloudSyncResult = { ok: false, code: 'unknown' };
+  verifyInFlight = (async (): Promise<CloudSyncResult> => {
+    // If a background flush is already running, wait for it once before probing
+    if (syncInFlight) {
+      const ok = await syncInFlight.catch(() => false);
+      if (firestoreClientCrashed) {
+        return { ok: false, code: 'crashed', message: CRASH_USER_MESSAGE };
+      }
+      if (ok && !hasPendingOfflineWrites()) {
+        markAllSynced(true);
+        return { ok: true };
+      }
+    }
 
-  syncInFlight = (async () => {
     const hadPending = hasPendingOfflineWrites();
     setSyncStatus('syncing');
 
-    try {
-      await syncFirestoreNetworkState(true, true);
-
-      // Verify auth + direct HTTPS reachability first so we catch stalled/blocked networks or expired sessions fast.
-      const restStatus = await probeFirestoreRest(Math.min(8_000, timeoutMs));
-      if (restStatus === 'auth') {
-        outcome = {
-          ok: false,
-          code: 'auth',
-          message: 'انتهت صلاحية جلسة الدخول — يرجى تسجيل الخروج ثم الدخول مجدداً لإتمام المزامنة.',
-        };
-        setSyncStatus('idle');
-        return false;
-      }
-      if (restStatus === 'permission') {
-        outcome = {
-          ok: false,
-          code: 'permission',
-          message: 'الحساب غير مصرح له أو تم تغيير كلمة السر من الإدارة — يرجى تسجيل الخروج ثم الدخول مجدداً.',
-        };
-        setSyncStatus('idle');
-        return false;
-      }
-      if (restStatus === 'unreachable') {
-        outcome = {
-          ok: false,
-          code: 'unreachable',
-          message: 'تعذر الوصول إلى خادم قاعدة البيانات السحابية — تحقق من اتصال الإنترنت أو جرّب شبكة أخرى.',
-        };
-        if (hadPending || hasPendingOfflineWrites()) {
-          schedulePendingSyncRetry();
+    const flushPromise = (async (): Promise<CloudSyncResult> => {
+      try {
+        // Verify auth + direct HTTPS reachability first without resetting active Firestore streams
+        const restStatus = await probeFirestoreRest(Math.min(8_000, timeoutMs));
+        if (restStatus === 'auth') {
+          setSyncStatus('idle');
+          return {
+            ok: false,
+            code: 'auth',
+            message: 'انتهت صلاحية جلسة الدخول — يرجى تسجيل الخروج ثم الدخول مجدداً لإتمام المزامنة.',
+          };
         }
-        setSyncStatus('idle');
-        return false;
-      }
+        if (restStatus === 'permission') {
+          setSyncStatus('idle');
+          return {
+            ok: false,
+            code: 'permission',
+            message: 'الحساب غير مصرح له أو تم تغيير كلمة السر من الإدارة — يرجى تسجيل الخروج ثم الدخول مجدداً.',
+          };
+        }
+        if (restStatus === 'unreachable') {
+          if (hadPending || hasPendingOfflineWrites()) {
+            schedulePendingSyncRetry();
+          }
+          setSyncStatus('idle');
+          return {
+            ok: false,
+            code: 'unreachable',
+            message: 'تعذر الوصول إلى خادم قاعدة البيانات السحابية — تحقق من اتصال الإنترنت أو جرّب شبكة أخرى.',
+          };
+        }
 
-      // Server is confirmed reachable via HTTPS; now flush queued Firestore mutations.
-      await Promise.race([
-        waitForPendingWrites(db),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('sync-timeout')), timeoutMs),
-        ),
-      ]);
+        // Server is confirmed reachable via HTTPS; now flush queued Firestore mutations.
+        await Promise.race([
+          waitForPendingWrites(db),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('sync-timeout')), timeoutMs),
+          ),
+        ]);
 
-      cancelPendingSyncRetry();
-      markAllSynced(true);
-      outcome = { ok: true };
-      return true;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err || '');
-      if (isDeviceOffline()) {
         cancelPendingSyncRetry();
-        setOnlineStatus(false);
-        outcome = {
-          ok: false,
-          code: 'offline',
-          message: 'انقطع اتصال الإنترنت أثناء المزامنة — أعد المحاولة بعد عودة الشبكة.',
-        };
-      } else if (msg === 'sync-timeout') {
-        outcome = {
-          ok: false,
-          code: 'timeout',
-          message: 'الخادم متصل، لكن رفع بعض التعديلات تأخر — أعد الضغط على «مزامنة» بعد لحظات.',
-        };
+        markAllSynced(true);
+        return { ok: true };
+      } catch (err) {
+        if (isFirestoreAssertionError(err)) {
+          notifyFirestoreClientCrash(err);
+          return {
+            ok: false,
+            code: 'crashed',
+            message: CRASH_USER_MESSAGE,
+          };
+        }
+        const msg = err instanceof Error ? err.message : String(err || '');
+        if (isDeviceOffline()) {
+          cancelPendingSyncRetry();
+          setOnlineStatus(false);
+          return {
+            ok: false,
+            code: 'offline',
+            message: 'انقطع اتصال الإنترنت أثناء المزامنة — أعد المحاولة بعد عودة الشبكة.',
+          };
+        }
+        if (msg === 'sync-timeout') {
+          // Only trigger a cooldown-guarded enableNetwork call after an actual timeout
+          void syncFirestoreNetworkState(true, true);
+          if (hadPending || hasPendingOfflineWrites()) {
+            schedulePendingSyncRetry();
+          }
+          setSyncStatus('idle');
+          return {
+            ok: false,
+            code: 'timeout',
+            message: 'الخادم متصل، لكن رفع بعض التعديلات تأخر — أعد الضغط على «مزامنة» بعد لحظات.',
+          };
+        }
         if (hadPending || hasPendingOfflineWrites()) {
           schedulePendingSyncRetry();
         }
         setSyncStatus('idle');
-      } else {
-        outcome = {
+        return {
           ok: false,
           code: 'unknown',
           message: getReadableFirestoreMessage(
@@ -284,22 +375,22 @@ export async function verifyCloudSync(timeoutMs = 20_000): Promise<CloudSyncResu
             'تعذر التأكد من اكتمال المزامنة مع الخادم حالياً — تحقق من الاتصال ثم أعد المحاولة.',
           ),
         };
-        if (hadPending || hasPendingOfflineWrites()) {
-          schedulePendingSyncRetry();
-        }
-        setSyncStatus('idle');
       }
-      return false;
+    })();
+
+    syncInFlight = flushPromise.then((res) => res.ok);
+    try {
+      return await flushPromise;
     } finally {
       syncInFlight = null;
-      if (!isDeviceOffline() && hasPendingOfflineWrites() && retryTimerId === null) {
+      verifyInFlight = null;
+      if (!firestoreClientCrashed && !isDeviceOffline() && hasPendingOfflineWrites() && retryTimerId === null) {
         schedulePendingSyncRetry();
       }
     }
   })();
 
-  await syncInFlight;
-  return outcome;
+  return verifyInFlight;
 }
 
 /**
@@ -310,6 +401,10 @@ export async function flushPendingWritesToServer(
   timeoutMs = 20_000,
   forceReconnect = false,
 ): Promise<boolean> {
+  if (firestoreClientCrashed) {
+    cancelPendingSyncRetry();
+    return false;
+  }
   if (forceReconnect) {
     const res = await verifyCloudSync(timeoutMs);
     return res.ok;
@@ -319,6 +414,9 @@ export async function flushPendingWritesToServer(
     cancelPendingSyncRetry();
     setOnlineStatus(false);
     return false;
+  }
+  if (verifyInFlight) {
+    return verifyInFlight.then((r) => r.ok);
   }
   if (syncInFlight) return syncInFlight;
 
@@ -333,7 +431,6 @@ export async function flushPendingWritesToServer(
       setSyncStatus('syncing');
     }
     try {
-      await syncFirestoreNetworkState(true, false);
       await Promise.race([
         waitForPendingWrites(db),
         new Promise<never>((_, reject) =>
@@ -343,7 +440,11 @@ export async function flushPendingWritesToServer(
       cancelPendingSyncRetry();
       markAllSynced(false);
       return true;
-    } catch {
+    } catch (err) {
+      if (isFirestoreAssertionError(err)) {
+        notifyFirestoreClientCrash(err);
+        return false;
+      }
       if (isDeviceOffline()) {
         cancelPendingSyncRetry();
         setOnlineStatus(false);
@@ -356,7 +457,7 @@ export async function flushPendingWritesToServer(
       return false;
     } finally {
       syncInFlight = null;
-      if (!isDeviceOffline() && hasPendingOfflineWrites() && retryTimerId === null) {
+      if (!firestoreClientCrashed && !isDeviceOffline() && hasPendingOfflineWrites() && retryTimerId === null) {
         schedulePendingSyncRetry();
       }
     }
@@ -373,14 +474,20 @@ export async function runFirestoreWrite(
   writePromise: Promise<void>,
   fallbackTimeoutMs = 4500,
 ): Promise<{ queuedOffline: boolean }> {
+  if (firestoreClientCrashed) {
+    throw new Error(CRASH_USER_MESSAGE);
+  }
   if (isDeviceOffline()) {
     markPendingWrite(1);
     writePromise
       .then(() => {
         void flushPendingWritesToServer();
       })
-      .catch(() => {
+      .catch((err) => {
         markPendingWrite(-1);
+        if (isFirestoreAssertionError(err)) {
+          notifyFirestoreClientCrash(err);
+        }
       });
     // Allow IndexedDB queuing and local snapshot updates to flush cleanly
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -408,14 +515,22 @@ export async function runFirestoreWrite(
         .then(() => {
           void flushPendingWritesToServer();
         })
-        .catch(() => {
+        .catch((err) => {
           // Write was rejected by the server; avoid leaving a permanently stuck pending count
           markPendingWrite(-1);
+          if (isFirestoreAssertionError(err)) {
+            notifyFirestoreClientCrash(err);
+          }
         });
       return { queuedOffline: true };
     }
 
     return { queuedOffline: false };
+  } catch (err) {
+    if (isFirestoreAssertionError(err)) {
+      notifyFirestoreClientCrash(err);
+    }
+    throw err;
   } finally {
     if (timerId !== null) {
       window.clearTimeout(timerId);
@@ -491,6 +606,10 @@ export function getReadableFirestoreMessage(err: unknown, fallback: string): str
     // plain error message
   }
 
+  if (isFirestoreAssertionError(inner)) {
+    notifyFirestoreClientCrash(inner);
+    return CRASH_USER_MESSAGE;
+  }
   if (
     inner.includes('admin-restricted-operation') ||
     inner.includes('ADMIN_ONLY_OPERATION') ||
@@ -517,38 +636,53 @@ export function getReadableFirestoreMessage(err: unknown, fallback: string): str
 let connectionTested = false;
 
 export async function testConnection(force = false): Promise<boolean> {
+  if (firestoreClientCrashed) return false;
   if (connectionTested && !force) return true;
+  if (testConnectionInFlight) return testConnectionInFlight;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return false;
   }
   connectionTested = true;
 
-  await syncFirestoreNetworkState(true);
+  testConnectionInFlight = (async () => {
+    const probe = async () => {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+    };
 
-  const probe = async () => {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  };
-
-  try {
-    await probe();
-    return true;
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('the client is offline') || msg.includes('unavailable')) {
-      // Retry once after short delay in case of transient startup handshake
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      try {
-        await probe();
-        return true;
-      } catch (retryError) {
-        const retryMsg = retryError instanceof Error ? retryError.message : String(retryError);
-        if (retryMsg.includes('the client is offline')) {
-          console.error('Please check your Firebase configuration (client is offline).');
-        }
+    try {
+      await probe();
+      return true;
+    } catch (error) {
+      if (isFirestoreAssertionError(error)) {
+        notifyFirestoreClientCrash(error);
         return false;
       }
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('the client is offline') || msg.includes('unavailable')) {
+        // Retry once after short delay in case of transient startup handshake
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        if (firestoreClientCrashed) return false;
+        try {
+          await probe();
+          return true;
+        } catch (retryError) {
+          if (isFirestoreAssertionError(retryError)) {
+            notifyFirestoreClientCrash(retryError);
+            return false;
+          }
+          const retryMsg = retryError instanceof Error ? retryError.message : String(retryError);
+          if (retryMsg.includes('the client is offline')) {
+            console.error('Please check your Firebase configuration (client is offline).');
+          }
+          return false;
+        }
+      }
+      // permission-denied or not-found means backend responded cleanly
+      return true;
+    } finally {
+      testConnectionInFlight = null;
     }
-    // permission-denied or not-found means backend responded cleanly
-    return true;
-  }
+  })();
+
+  return testConnectionInFlight;
 }

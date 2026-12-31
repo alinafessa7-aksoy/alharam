@@ -17,6 +17,7 @@ import {
   subjectMaxForTerm,
   subjectPassMark,
   termDisplayName,
+  toHindiDigits,
 } from '../lib/grading';
 import {
   exportAllCertificatesPdf,
@@ -246,8 +247,8 @@ export function ResultsView({
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              {stageDisplayName(schoolClass.stage)} · العام الدراسي {settings.academicYear} ·{' '}
-              {subjects.length} مواد دراسية
+              {stageDisplayName(schoolClass.stage)} · العام الدراسي {toHindiDigits(settings.academicYear)} ·{' '}
+              {toHindiDigits(subjects.length)} مواد دراسية
             </p>
           </div>
 
@@ -410,7 +411,6 @@ export function ResultsView({
                 <th className="py-2.5 px-3 font-semibold">المجموع</th>
                 <th className="py-2.5 px-3 font-semibold">النسبة</th>
                 <th className="py-2.5 px-3 font-semibold">التقدير</th>
-                <th className="py-2.5 px-3 font-semibold">النتيجة</th>
                 {canPrintAndExport && <th className="py-2.5 px-3 font-semibold">الشهادة</th>}
               </tr>
             </thead>
@@ -418,7 +418,7 @@ export function ResultsView({
               {visibleResults.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={subjects.length + (canPrintAndExport ? 7 : 6)}
+                    colSpan={subjects.length + (canPrintAndExport ? 6 : 5)}
                     className="py-10 text-sm text-slate-500"
                   >
                     لا توجد نتائج مطابقة للعرض.
@@ -426,17 +426,10 @@ export function ResultsView({
                 </tr>
               ) : (
                 visibleResults.map((item) => {
-                  const statusTone =
-                    item.statusKind === 'pass'
-                      ? 'text-emerald-700 font-semibold'
-                      : item.statusKind === 'fail'
-                        ? 'text-red-700 font-semibold'
-                        : 'text-amber-700 font-medium';
-
                   return (
                     <tr key={item.student.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-2.5 px-3 font-mono-num font-bold text-slate-800">
-                        {item.rank !== null ? item.rank : '—'}
+                      <td className="py-2.5 px-3 font-bold text-slate-800">
+                        {item.rank !== null ? toHindiDigits(item.rank) : '—'}
                       </td>
                       <td className="py-2.5 px-3 text-right font-medium text-slate-900">
                         {item.student.name}
@@ -444,23 +437,22 @@ export function ResultsView({
                       {item.rows.map((r) => (
                         <td
                           key={r.subjectId}
-                          className={`py-2.5 px-3 font-mono-num ${
+                          className={`py-2.5 px-3 ${
                             r.score !== null && !r.passedSubject
                               ? 'text-red-700 font-semibold'
                               : 'text-slate-700'
                           }`}
                         >
-                          {r.score !== null ? r.score : '—'}
+                          {r.score !== null ? toHindiDigits(r.score) : '—'}
                         </td>
                       ))}
-                      <td className="py-2.5 px-3 font-mono-num text-slate-800">
-                        {item.hasSubjects ? `${item.sum} / ${item.max}` : '—'}
+                      <td className="py-2.5 px-3 text-slate-800">
+                        {item.hasSubjects ? toHindiDigits(`${item.sum} / ${item.max}`) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono-num text-slate-800">
-                        {item.complete ? `${item.ratio.toFixed(1)}%` : '—'}
+                      <td className="py-2.5 px-3 text-slate-800">
+                        {item.complete ? toHindiDigits(`${item.ratio.toFixed(1)}%`) : '—'}
                       </td>
                       <td className="py-2.5 px-3 text-slate-700">{item.gradeLabel}</td>
-                      <td className={`py-2.5 px-3 ${statusTone}`}>{item.statusLabel}</td>
                       {canPrintAndExport && (
                         <td className="py-2.5 px-3">
                           <div className="inline-flex items-center gap-1.5">

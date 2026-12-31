@@ -1630,19 +1630,17 @@ export function buildOfflineDesktopHtml(
         });
 
         var rowsHtml = ranked.length === 0
-          ? '<tr><td colspan="' + (subjects.length + 7) + '" style="padding:24px;color:#64748b;">لا يوجد طلاب في هذا الصف بعد.</td></tr>'
+          ? '<tr><td colspan="' + (subjects.length + 6) + '" style="padding:24px;color:#64748b;">لا يوجد طلاب في هذا الصف بعد.</td></tr>'
           : ranked.map(function (r) {
-              var badge = r.statusKind === 'pass' ? 'badge-ok' : r.statusKind === 'fail' ? 'badge-err' : 'badge-warn';
               return '<tr>' +
-                '<td class="num" style="font-weight:700;">' + (r.rank !== null ? r.rank : '—') + '</td>' +
+                '<td style="font-weight:700;">' + (r.rank !== null ? toHindiDigits(r.rank) : '—') + '</td>' +
                 '<td class="right" style="font-weight:700;">' + esc(r.student.name) + '</td>' +
                 r.rows.map(function (subRow) {
-                  return '<td class="num">' + (subRow.score !== null ? subRow.score : '—') + '</td>';
+                  return '<td>' + (subRow.score !== null ? toHindiDigits(subRow.score) : '—') + '</td>';
                 }).join('') +
-                '<td class="num">' + r.sum + '/' + r.max + '</td>' +
-                '<td class="num">' + (r.complete ? r.ratio.toFixed(1) + '%' : '—') + '</td>' +
+                '<td>' + toHindiDigits(r.sum + '/' + r.max) + '</td>' +
+                '<td>' + (r.complete ? toHindiDigits(r.ratio.toFixed(1) + '%') : '—') + '</td>' +
                 '<td>' + esc(r.gradeLabel) + '</td>' +
-                '<td><span class="badge ' + badge + '">' + esc(r.statusLabel) + '</span></td>' +
                 '<td><button type="button" class="btn btn-outline btn-sm print-student-row-btn" data-student-id="' + esc(r.student.id) + '">طباعة الشهادة</button></td>' +
               '</tr>';
             }).join('');
@@ -1763,7 +1761,7 @@ export function buildOfflineDesktopHtml(
             '<div class="table-wrap"><table><thead><tr>' +
               '<th>الترتيب</th><th class="right">اسم الطالب</th>' +
               subjects.map(function (s) { return '<th>' + esc(s.name) + '</th>'; }).join('') +
-              '<th>المجموع</th><th>النسبة</th><th>التقدير</th><th>النتيجة</th><th>الشهادة</th>' +
+              '<th>المجموع</th><th>النسبة</th><th>التقدير</th><th>الشهادة</th>' +
             '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
             '<div style="margin-top:8px;">' +
               '<h4 style="margin:0 0 8px 0;font-size:14px;color:var(--navy);">عائد التحصيل لكل مادة</h4>' +
@@ -2320,12 +2318,18 @@ export function buildOfflineDesktopHtml(
         };
       }
 
+      var HINDI_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+      function toHindiDigits(val) {
+        if (val === null || val === undefined) return '';
+        return String(val).replace(/\d/g, function (d) { return HINDI_DIGITS[Number(d)]; });
+      }
+
       function formatOfflineApprovalDate() {
         var d = new Date();
         var day = String(d.getDate()).padStart(2, '0');
         var month = String(d.getMonth() + 1).padStart(2, '0');
         var year = d.getFullYear();
-        return day + ' / ' + month + ' / ' + year + 'م';
+        return toHindiDigits(day + ' / ' + month + ' / ' + year + 'م');
       }
 
       function buildCertificatePageHtml(item, cls, header, termLabel) {
@@ -2345,7 +2349,7 @@ export function buildOfflineDesktopHtml(
                   '<div style="font-size:13px;">' + esc(header.localityLine) + '</div>' +
                   '<div style="font-size:13px;">' + esc(header.officeLine) + '</div>' +
                   '<div style="font-size:21px;font-weight:800;color:#0f172a;text-decoration:underline;text-underline-offset:4px;margin-top:4px;">' + esc(header.schoolName) + '</div>' +
-                  '<div style="font-size:15px;margin-top:4px;">نتيجة ' + esc(termLabel) + ' — العام الدراسي <span class="num">' + esc(header.academicYear) + '</span></div>' +
+                  '<div style="font-size:15px;margin-top:4px;">نتيجة ' + esc(termLabel) + ' — العام الدراسي <span>' + esc(toHindiDigits(header.academicYear)) + '</span></div>' +
                 '</div>' +
                 '<div style="display:flex;justify-content:center;">' + logoHtml(132, 132) + '</div>' +
               '</div>' +
@@ -2373,9 +2377,9 @@ export function buildOfflineDesktopHtml(
                       item.rows.map(function (r) {
                         return '<tr>' +
                           '<td style="border:1px solid #1e293b;padding:5px 8px;font-weight:700;text-align:right;">' + esc(r.subjectName) + '</td>' +
-                          '<td class="num" style="border:1px solid #1e293b;padding:5px 8px;">' + r.max + '</td>' +
-                          '<td class="num" style="border:1px solid #1e293b;padding:5px 8px;">' + r.passMark + '</td>' +
-                          '<td class="num" style="border:1px solid #1e293b;padding:5px 8px;font-weight:700;">' + (r.score !== null ? r.score : '—') + '</td>' +
+                          '<td style="border:1px solid #1e293b;padding:5px 8px;">' + toHindiDigits(r.max) + '</td>' +
+                          '<td style="border:1px solid #1e293b;padding:5px 8px;">' + toHindiDigits(r.passMark) + '</td>' +
+                          '<td style="border:1px solid #1e293b;padding:5px 8px;font-weight:700;">' + (r.score !== null ? toHindiDigits(r.score) : '—') + '</td>' +
                         '</tr>';
                       }).join('') +
                     '</tbody></table>' +
@@ -2383,9 +2387,9 @@ export function buildOfflineDesktopHtml(
                     '<table style="width:100%;border-collapse:collapse;text-align:center;font-size:12px;border:2px solid #0f172a;margin-top:10px;">' +
                       '<tbody><tr style="font-weight:700;">' +
                         '<th style="border:1px solid #1e293b;padding:5px 8px;background:#e2e8f0;color:#0f172a;width:38%;">المجموع</th>' +
-                        '<td class="num" style="border:1px solid #1e293b;padding:5px 8px;width:20%;">' + item.max + '</td>' +
-                        '<td class="num" style="border:1px solid #1e293b;padding:5px 8px;width:20%;">' + totalPass + '</td>' +
-                        '<td class="num" style="border:1px solid #1e293b;padding:5px 8px;width:22%;">' + item.sum + '</td>' +
+                        '<td style="border:1px solid #1e293b;padding:5px 8px;width:20%;">' + toHindiDigits(item.max) + '</td>' +
+                        '<td style="border:1px solid #1e293b;padding:5px 8px;width:20%;">' + toHindiDigits(totalPass) + '</td>' +
+                        '<td style="border:1px solid #1e293b;padding:5px 8px;width:22%;">' + toHindiDigits(item.sum) + '</td>' +
                       '</tr></tbody>' +
                     '</table>' +
                   '</div>' +
@@ -2393,10 +2397,9 @@ export function buildOfflineDesktopHtml(
 
                 '<div style="display:flex;flex-direction:column;gap:10px;position:relative;z-index:1;">' +
                   '<div style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:700;">' +
-                    '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>الترتيب :</span><span class="num" style="color:#173f7b;">' + (item.rank !== null ? item.rank : '—') + '</span></div>' +
-                    '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>النسبة :</span><span class="num" style="color:#173f7b;">' + (item.complete ? item.ratio.toFixed(1) + '%' : '—') + '</span></div>' +
+                    '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>الترتيب :</span><span style="color:#173f7b;">' + (item.rank !== null ? toHindiDigits(item.rank) : '—') + '</span></div>' +
+                    '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>النسبة :</span><span style="color:#173f7b;">' + (item.complete ? toHindiDigits(item.ratio.toFixed(1) + '%') : '—') + '</span></div>' +
                     '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>التقدير :</span><span>' + esc(item.gradeLabel) + '</span></div>' +
-                    '<div style="display:flex;justify-content:space-between;background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:5px 8px;"><span>النتيجة :</span><span>' + esc(item.statusLabel) + '</span></div>' +
                   '</div>' +
 
                   '<div style="flex:1;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:10px;display:flex;flex-direction:column;">' +
@@ -2455,7 +2458,7 @@ export function buildOfflineDesktopHtml(
 
             '<div style="position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px 0;">' +
               '<div style="margin-bottom:8px;">' + logoHtml(140, 140) + '</div>' +
-              '<div style="font-size:13px;font-weight:700;color:#0f172a;">تاريخ اعتماد النتيجة : <span class="num">' + esc(approvalDateText) + '</span></div>' +
+              '<div style="font-size:13px;font-weight:700;color:#0f172a;">تاريخ اعتماد النتيجة : <span>' + esc(approvalDateText) + '</span></div>' +
             '</div>' +
           '</div>';
 
@@ -2505,8 +2508,8 @@ export function buildOfflineDesktopHtml(
               '</div>' +
               '<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:10px;">' +
                 '<span>الصف: ' + esc(cls.name) + '</span>' +
-                '<span>العام الدراسي: ' + esc(header.academicYear) + '</span>' +
-                '<span>عدد الطلاب: ' + summary.totalStudents + '</span>' +
+                '<span>العام الدراسي: ' + esc(toHindiDigits(header.academicYear)) + '</span>' +
+                '<span>عدد الطلاب: ' + toHindiDigits(summary.totalStudents) + '</span>' +
               '</div>' +
               '<table style="width:100%;border-collapse:collapse;text-align:center;font-size:11px;margin-bottom:16px;">' +
                 '<thead><tr style="background:#f1f5f9;color:#173f7b;">' +
@@ -2516,17 +2519,15 @@ export function buildOfflineDesktopHtml(
                   '<th style="border:1px solid #94a3b8;padding:5px;">المجموع</th>' +
                   '<th style="border:1px solid #94a3b8;padding:5px;">النسبة</th>' +
                   '<th style="border:1px solid #94a3b8;padding:5px;">التقدير</th>' +
-                  '<th style="border:1px solid #94a3b8;padding:5px;">النتيجة</th>' +
                 '</tr></thead><tbody>' +
                 rankedList.map(function (r) {
                   return '<tr>' +
-                    '<td class="num" style="border:1px solid #cbd5e1;padding:5px;">' + (r.rank !== null ? r.rank : '—') + '</td>' +
+                    '<td style="border:1px solid #cbd5e1;padding:5px;">' + (r.rank !== null ? toHindiDigits(r.rank) : '—') + '</td>' +
                     '<td style="border:1px solid #cbd5e1;padding:5px;text-align:right;font-weight:600;">' + esc(r.student.name) + '</td>' +
-                    r.rows.map(function (row) { return '<td class="num" style="border:1px solid #cbd5e1;padding:5px;">' + (row.score !== null ? row.score : '—') + '</td>'; }).join('') +
-                    '<td class="num" style="border:1px solid #cbd5e1;padding:5px;">' + r.sum + '/' + r.max + '</td>' +
-                    '<td class="num" style="border:1px solid #cbd5e1;padding:5px;">' + (r.complete ? r.ratio.toFixed(1) + '%' : 'غير مكتمل') + '</td>' +
+                    r.rows.map(function (row) { return '<td style="border:1px solid #cbd5e1;padding:5px;">' + (row.score !== null ? toHindiDigits(row.score) : '—') + '</td>'; }).join('') +
+                    '<td style="border:1px solid #cbd5e1;padding:5px;">' + toHindiDigits(r.sum + '/' + r.max) + '</td>' +
+                    '<td style="border:1px solid #cbd5e1;padding:5px;">' + (r.complete ? toHindiDigits(r.ratio.toFixed(1) + '%') : 'غير مكتمل') + '</td>' +
                     '<td style="border:1px solid #cbd5e1;padding:5px;">' + esc(r.gradeLabel) + '</td>' +
-                    '<td style="border:1px solid #cbd5e1;padding:5px;">' + esc(r.statusLabel) + '</td>' +
                   '</tr>';
                 }).join('') +
               '</tbody></table>' +

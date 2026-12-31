@@ -46,6 +46,13 @@ export function stageDisplayName(stage?: SchoolStage): string {
   return stage === 'middle' ? 'المرحلة المتوسطة' : 'المرحلة الابتدائية';
 }
 
+const HINDI_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'] as const;
+
+export function toHindiDigits(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/\d/g, (d) => HINDI_DIGITS[Number(d)]);
+}
+
 export function resolveHeaderForClass(
   settings: SchoolSettings,
   schoolClass?: SchoolClass | null,

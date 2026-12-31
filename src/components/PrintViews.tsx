@@ -6,6 +6,7 @@ import {
   subjectMaxForTerm,
   subjectPassMark,
   termDisplayName,
+  toHindiDigits,
 } from '../lib/grading';
 import type {
   ClassTermSummary,
@@ -159,7 +160,7 @@ function StudentCertificatePage({
                 </div>
                 <div className="text-[15.5px] font-bold mt-1.5 text-[#111111]">
                   نتيجة {termLabel}{' '}
-                  <span className="font-mono-num">{settings.academicYear}</span>
+                  <span>{toHindiDigits(settings.academicYear)}</span>
                 </div>
               </div>
 
@@ -354,7 +355,6 @@ function StudentCertificatePage({
                               {r.subjectName}
                             </td>
                             <td
-                              className="font-mono-num"
                               style={{
                                 width: '21%',
                                 padding: `${cellPadY} 6px`,
@@ -367,10 +367,9 @@ function StudentCertificatePage({
                                 boxSizing: 'border-box',
                               }}
                             >
-                              {r.max}
+                              {toHindiDigits(r.max)}
                             </td>
                             <td
-                              className="font-mono-num"
                               style={{
                                 width: '20%',
                                 padding: `${cellPadY} 6px`,
@@ -383,10 +382,9 @@ function StudentCertificatePage({
                                 boxSizing: 'border-box',
                               }}
                             >
-                              {r.passMark}
+                              {toHindiDigits(r.passMark)}
                             </td>
                             <td
-                              className="font-mono-num"
                               style={{
                                 width: '21%',
                                 padding: `${cellPadY} 6px`,
@@ -399,7 +397,7 @@ function StudentCertificatePage({
                                   r.score !== null && !r.passedSubject ? '#b91c1c' : '#000000',
                               }}
                             >
-                              {r.score !== null ? r.score : '—'}
+                              {r.score !== null ? toHindiDigits(r.score) : '—'}
                             </td>
                           </tr>
                         );
@@ -437,7 +435,6 @@ function StudentCertificatePage({
                         المجموع
                       </th>
                       <td
-                        className="font-mono-num"
                         style={{
                           width: '21%',
                           padding: '9px 6px',
@@ -448,10 +445,9 @@ function StudentCertificatePage({
                           boxSizing: 'border-box',
                         }}
                       >
-                        {item.max}
+                        {toHindiDigits(item.max)}
                       </td>
                       <td
-                        className="font-mono-num"
                         style={{
                           width: '20%',
                           padding: '9px 6px',
@@ -462,10 +458,9 @@ function StudentCertificatePage({
                           boxSizing: 'border-box',
                         }}
                       >
-                        {totalPass}
+                        {toHindiDigits(totalPass)}
                       </td>
                       <td
-                        className="font-mono-num"
                         style={{
                           width: '21%',
                           padding: '9px 6px',
@@ -475,7 +470,7 @@ function StudentCertificatePage({
                           boxSizing: 'border-box',
                         }}
                       >
-                        {item.sum}
+                        {toHindiDigits(item.sum)}
                       </td>
                     </tr>
                   </tbody>
@@ -505,29 +500,15 @@ function StudentCertificatePage({
                   {[
                     {
                       label: 'الترتيب :',
-                      value: item.rank !== null ? String(item.rank) : '—',
-                      mono: true,
+                      value: item.rank !== null ? toHindiDigits(item.rank) : '—',
                     },
                     {
                       label: 'النسبة :',
-                      value: item.complete ? `${item.ratio.toFixed(1)}%` : '—',
-                      mono: true,
+                      value: item.complete ? toHindiDigits(`${item.ratio.toFixed(1)}%`) : '—',
                     },
                     {
                       label: 'التقدير :',
                       value: item.gradeLabel,
-                      mono: false,
-                    },
-                    {
-                      label: 'النتيجة :',
-                      value: item.statusLabel,
-                      mono: false,
-                      tone:
-                        item.statusKind === 'pass'
-                          ? '#065f46'
-                          : item.statusKind === 'fail'
-                            ? '#991b1b'
-                            : '#111111',
                     },
                   ].map((metric) => (
                     <div
@@ -542,10 +523,7 @@ function StudentCertificatePage({
                     >
                       <span className="shrink-0">{metric.label}</span>
                       <span
-                        className={`flex-1 text-center border-b border-dotted border-[#374151] pb-0.5 leading-tight ${
-                          metric.mono ? 'font-mono-num' : ''
-                        }`}
-                        style={{ color: metric.tone ?? '#0f172a' }}
+                        className="flex-1 text-center border-b border-dotted border-[#374151] pb-0.5 leading-tight text-[#0f172a]"
                       >
                         {metric.value}
                       </span>
@@ -618,7 +596,7 @@ function StudentCertificatePage({
             </div>
 
             <div className="text-center text-[10.5px] font-semibold text-[#475569] mt-2.5">
-              تاريخ اعتماد النتيجة : <span className="font-mono-num">{approvalDateText}</span>
+              تاريخ اعتماد النتيجة : <span>{toHindiDigits(approvalDateText)}</span>
             </div>
           </div>
         </div>
@@ -714,11 +692,11 @@ function StudentCertificatePage({
             alt="شعار المدرسة"
             className="w-[148px] h-[148px] object-contain mb-2"
           />
-          <div className="text-[16px] font-extrabold text-[#000000] font-mono-num">
-            {yearLabel}
+          <div className="text-[16px] font-extrabold text-[#000000]">
+            {toHindiDigits(yearLabel)}
           </div>
           <div className="text-[11.5px] font-semibold text-[#475569] mt-1">
-            تاريخ اعتماد النتيجة : <span className="font-mono-num">{approvalDateText}</span>
+            تاريخ اعتماد النتيجة : <span>{toHindiDigits(approvalDateText)}</span>
           </div>
         </div>
       </div>
@@ -1652,8 +1630,8 @@ export function PrintViews({
 
         <div className="flex justify-between text-xs font-semibold mb-3">
           <span>الصف: {schoolClass.name}</span>
-          <span>العام الدراسي: {settings.academicYear}</span>
-          <span>عدد الطلاب: {summary.totalStudents}</span>
+          <span>العام الدراسي: {toHindiDigits(settings.academicYear)}</span>
+          <span>عدد الطلاب: {toHindiDigits(summary.totalStudents)}</span>
         </div>
 
         <table className="w-full border-collapse text-center text-[11px] mb-5">
@@ -1669,31 +1647,29 @@ export function PrintViews({
               <th className="border border-slate-400 py-1.5 px-1.5">المجموع</th>
               <th className="border border-slate-400 py-1.5 px-1.5">النسبة</th>
               <th className="border border-slate-400 py-1.5 px-1.5">التقدير</th>
-              <th className="border border-slate-400 py-1.5 px-1.5">النتيجة</th>
             </tr>
           </thead>
           <tbody>
             {rankedResults.map((item) => (
               <tr key={item.student.id}>
-                <td className="border border-slate-300 py-1.5 px-1.5 font-mono-num font-semibold">
-                  {item.rank !== null ? item.rank : '—'}
+                <td className="border border-slate-300 py-1.5 px-1.5 font-semibold">
+                  {item.rank !== null ? toHindiDigits(item.rank) : '—'}
                 </td>
                 <td className="border border-slate-300 py-1.5 px-2 text-right font-medium">
                   {item.student.name}
                 </td>
                 {item.rows.map((r) => (
-                  <td key={r.subjectId} className="border border-slate-300 py-1.5 px-1.5 font-mono-num">
-                    {r.score !== null ? r.score : '—'}
+                  <td key={r.subjectId} className="border border-slate-300 py-1.5 px-1.5">
+                    {r.score !== null ? toHindiDigits(r.score) : '—'}
                   </td>
                 ))}
-                <td className="border border-slate-300 py-1.5 px-1.5 font-mono-num">
-                  {item.sum}/{item.max}
+                <td className="border border-slate-300 py-1.5 px-1.5">
+                  {toHindiDigits(`${item.sum}/${item.max}`)}
                 </td>
-                <td className="border border-slate-300 py-1.5 px-1.5 font-mono-num">
-                  {item.complete ? `${item.ratio.toFixed(1)}%` : 'غير مكتمل'}
+                <td className="border border-slate-300 py-1.5 px-1.5">
+                  {item.complete ? toHindiDigits(`${item.ratio.toFixed(1)}%`) : 'غير مكتمل'}
                 </td>
                 <td className="border border-slate-300 py-1.5 px-1.5">{item.gradeLabel}</td>
-                <td className="border border-slate-300 py-1.5 px-1.5">{item.statusLabel}</td>
               </tr>
             ))}
           </tbody>
@@ -1717,15 +1693,15 @@ export function PrintViews({
               {summary.subjectAverages.map((avg) => (
                 <tr key={avg.subjectId}>
                   <td className="border border-slate-300 py-1 px-2 text-right">{avg.subjectName}</td>
-                  <td className="border border-slate-300 py-1 px-2 font-mono-num">
-                    {avg.average !== null ? avg.average.toFixed(2) : '—'}
+                  <td className="border border-slate-300 py-1 px-2">
+                    {avg.average !== null ? toHindiDigits(avg.average.toFixed(2)) : '—'}
                   </td>
-                  <td className="border border-slate-300 py-1 px-2 font-mono-num">{avg.max}</td>
-                  <td className="border border-slate-300 py-1 px-2 font-mono-num">
-                    {avg.averageRatio !== null ? `${avg.averageRatio.toFixed(1)}%` : '—'}
+                  <td className="border border-slate-300 py-1 px-2">{toHindiDigits(avg.max)}</td>
+                  <td className="border border-slate-300 py-1 px-2">
+                    {avg.averageRatio !== null ? toHindiDigits(`${avg.averageRatio.toFixed(1)}%`) : '—'}
                   </td>
-                  <td className="border border-slate-300 py-1 px-2 font-mono-num">
-                    {avg.gradedCount} من {avg.totalStudents}
+                  <td className="border border-slate-300 py-1 px-2">
+                    {toHindiDigits(`${avg.gradedCount} من ${avg.totalStudents}`)}
                   </td>
                 </tr>
               ))}
